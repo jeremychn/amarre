@@ -368,6 +368,44 @@ Changer le secret (bouton **Changer**) oblige à recouper les déploiements : le
 - **Assistance ponctuelle** : envoyer le client portable, téléchargé depuis la page Déploiement (`Assistance.exe` sous Windows, `Assistance` sous Linux) ; l'utilisateur le lance et communique le code de session. Au téléchargement, le serveur inscrit son adresse et l'organisation **à la fin du fichier** : on peut le renommer librement. Sur un exe signé, ces données vont dans la table de signature, qui est exclue de l'empreinte signée : la signature reste valide (sauf sur un poste qui active `EnableCertPaddingCheck`, désactivé par défaut). Les clients téléchargés avant la 1.28 (`Remotely_Desktop[…].exe`) lisent toujours l'adresse dans leur nom.
 - **Fichiers envoyés au poste** (bouton « Envoyer un fichier » de la carte) : rangés dans le dossier `SharedFiles` de l'agent (`C:\Program Files\Remotely\SharedFiles` sous Windows, `/usr/local/bin/Remotely/SharedFiles` sous Linux et macOS), réservé à SYSTEM et aux administrateurs (root sous Linux et macOS) : l'utilisateur du poste n'y a pas accès, un script lancé depuis la console peut les déplacer. Les installeurs vident ce dossier à chaque réinstallation ou mise à jour de l'agent. Les agents antérieurs écrivaient dans le dossier temporaire du système (`RemotelySharedFiles`).
 
+### 6.2 Déploiement Windows par GPO
+
+Installer l'agent sur un parc Windows en domaine avec un **script de démarrage** (Configuration ordinateur). Le script tourne en SYSTEM, sans fenêtre, avant l'ouverture de session.
+
+**1. Le script.** Déposer `Install-Remotely.ps1` dans le dossier de la GPO (`...\Machine\Scripts\Startup`) et, à côté, un `Install-Amarre.bat` :
+
+```bat
+@echo off
+set SRC=\\<domaine>\SysVol\<domaine>\Policies\{<GUID de la GPO>}\Machine\Scripts\Startup
+if exist "%ProgramFiles%\Remotely\Remotely_Agent.exe" (
+  sc query Remotely_Service >nul 2>&1 && exit /b 0
+)
+powershell.exe -ExecutionPolicy Bypass -NoProfile -File "%SRC%\Install-Remotely.ps1" -Quiet -ServerUrl "https://<serveur>" -OrganizationId "<identifiant d'organisation>" -EnrollmentSecret "<secret>"
+```
+
+- **`-ServerUrl` et `-OrganizationId` sont obligatoires** si le `.ps1` n'a pas été téléchargé depuis le serveur (copie prise dans le dépôt ou dans le volume `content`) : sans eux, le script s'arrête et note `Required parameters are missing` dans son journal. Le script téléchargé par le lien **Installeur PowerShell Windows** les porte déjà, mais les passer quand même évite la panne si quelqu'un remet une copie brute. `-ServerUrl` : avec `https://`, sans `/` final. L'identifiant d'organisation et le secret sont sur la page **Déploiement**.
+- **Le test en tête du `.bat`** évite une réinstallation à chaque démarrage : un script de démarrage tourne à chaque boot. Les mises à jour passent ensuite par l'agent lui-même ([§8](#8-mettre-à-jour-les-agents)) ; pour réinstaller un poste, supprimer le service (`sc delete Remotely_Service`) et redémarrer.
+- Il n'y a pas de paramètre `-install` : un paramètre inconnu fait échouer PowerShell avant le démarrage du script.
+
+**2. La GPO.** Configuration ordinateur → Stratégies → Paramètres Windows → Scripts → **Démarrage** → onglet **Scripts** → ajouter `Install-Amarre.bat`. Lier la GPO à l'OU des postes.
+
+**3. Smart App Control (Windows 11).** Sur un Windows 11 installé à neuf, le **Contrôle intelligent des applications** peut être actif et bloquer `Remotely_Agent.exe` (« nous n'avons pas pu vérifier son éditeur ») : les agents de la release ne sont pas signés Authenticode, et une signature par une autorité **interne** (AD CS) ne suffit pas, Smart App Control ne reconnaît que les autorités publiques et la réputation Microsoft. Il n'existe pas d'exception par application. Deux solutions :
+
+- le désactiver par GPO (le réglage courant sur un parc géré) : Configuration ordinateur → Préférences → Paramètres Windows → **Registre**, action **Mettre à jour**, `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\CI\Policy`, valeur `VerifiedAndReputablePolicyState` (REG_DWORD) = `0`. Pris en compte au redémarrage ; `(Get-MpComputerStatus).SmartAppControlState` doit alors afficher `Off`. Une fois désactivé, il ne se réactive pas seul ;
+- signer les agents avec un certificat de signature de code d'une **autorité publique** ([§5.4](#54-instance-aux-agents-signés)).
+
+Ces blocages n'apparaissent pas dans l'historique de protection de Defender : les chercher dans le journal `Microsoft-Windows-CodeIntegrity/Operational` (événements 3033, 3077).
+
+**4. Client d'assistance sur le bureau.** Plutôt que copier l'exe sur chaque poste, le déposer sur un partage et poser un **raccourci** par GPO : remplacer le fichier sur le partage suffit à mettre tout le parc à jour.
+
+- Télécharger le client depuis la page **Déploiement** de son serveur (il porte l'adresse du serveur et l'organisation, voir plus haut) ; un `Remotely_Desktop.exe` pris dans le zip des agents ne les a pas.
+- Partage : lecture pour les utilisateurs, écriture réservée aux administrateurs.
+- Configuration ordinateur → Préférences → Paramètres Windows → **Raccourcis** : action **Mettre à jour**, emplacement **Bureau de tous les utilisateurs**, cible `\\<serveur-de-fichiers>\<partage>\Assistance.exe`.
+- Cible par **nom court** (`\\serveur\...`) : un chemin par adresse IP ou par nom complet (avec des points) est classé en zone Internet, et chaque lancement affiche « Voulez-vous exécuter ce fichier ? ». Sinon, ajouter le serveur à la zone Intranet par GPO (Composants Windows → Internet Explorer → Panneau de configuration Internet → Page Sécurité → **Liste des attributions de sites aux zones**, valeur `1`). Avec une IP, l'authentification passe aussi en NTLM au lieu de Kerberos.
+- Remplacer l'exe en dehors des heures d'usage : un client ouvert verrouille le fichier.
+
+**Vérifier sur un poste** : `C:\Windows\Temp\Remotely_Install.txt` (journal du script, `%TEMP%` de SYSTEM) doit finir par `Install completed.`, et le service **Remotely_Service** doit être démarré.
+
 ## 7. Mettre à jour le serveur
 
 Mêmes deux méthodes qu'à l'installation ([§3](#3-installer-le-serveur-première-fois)).
