@@ -83,40 +83,32 @@
                 <div class="small">Exemple d'installation silencieuse :</div>
 
                 <code class="label label-default small">
-                    powershell.exe -ExecutionPolicy Bypass -F {path}\Install-Remotely.ps1
-                    -install
-                    -quiet
-                    -organizationid "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
-                    -serverurl "https://remotely.mytechshop.com"
+                    powershell.exe -ExecutionPolicy Bypass -File {path}\Install-Remotely.ps1
+                    -Quiet
+                    -ServerUrl "https://amarre.exemple.fr"
+                    -OrganizationId "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
+                    -EnrollmentSecret "&lt;secret&gt;"
                 </code>
             </p>
             <p>
                 <div class="small">Exemple de désinstallation silencieuse :</div>
 
-                <code class="label label-default small">powershell.exe -ExecutionPolicy Bypass -F Install-Remotely.ps1 -uninstall -quiet</code>
+                <code class="label label-default small">powershell.exe -ExecutionPolicy Bypass -File Install-Remotely.ps1 -Uninstall -Quiet</code>
             </p>
             <p>
-                <div class="small">Exemple d'installation locale :</div>
+                <div class="small">Exemple d'installation locale (paquet déjà copié sur le poste) :</div>
 
                 <code class="label label-default small">
-                    powershell.exe -ExecutionPolicy Bypass -F {path}\Install-Remotely.ps1
-                    -install
-                    -quiet
-                    -organizationid "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
-                    -serverurl "https://remotely.mytechshop.com"
-                    -path "[path]\Remotely-Win-x64.zip"
+                    powershell.exe -ExecutionPolicy Bypass -File {path}\Install-Remotely.ps1
+                    -Quiet
+                    -ServerUrl "https://amarre.exemple.fr"
+                    -OrganizationId "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
+                    -EnrollmentSecret "&lt;secret&gt;"
+                    -Path "[path]\Remotely-Win-x64.zip"
                 </code>
             </p>
             <p>
-                <div class="small">Toutes les options :</div>
-
-                <code class="label label-default small">
-                    powershell.exe -ExecutionPolicy Bypass -F {path}\Install-Remotely.ps1
-                    -install -quiet -supportshortcut
-                    -organizationid "0b3d706b-9c5d-41e6-8ae9-5720d16324e6"
-                    -serverurl "https://remotely.mytechshop.com"
-                    -deviceuuid "eebb4d87-5459-4976-989e-a7876dffc69c"
-                </code>
+                <div class="small">Options : -ServerUrl, -OrganizationId (obligatoires si le script n'a pas été téléchargé depuis ce serveur), -EnrollmentSecret, -Path, -Uninstall, -Quiet. Déploiement par GPO : voir le guide, section 6.2.</div>
                 <div class="small">L'alias et le groupe d'un nouveau poste se règlent depuis la console (le serveur n'accepte plus de les recevoir d'un installeur sans authentification).</div>
             </p>
         </div>
