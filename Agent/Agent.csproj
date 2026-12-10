@@ -34,6 +34,7 @@
     <PackageReference Include="Microsoft.WSMan.Management" Version="7.6.10" />
     <PackageReference Include="Microsoft.WSMan.Runtime" Version="7.6.10" />
     <PackageReference Include="System.Management.Automation" Version="7.6.10" />
+    <PackageReference Include="System.Net.Http.WinHttpHandler" Version="10.0.16" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
   </ItemGroup>
 
