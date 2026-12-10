@@ -2444,8 +2444,8 @@ public class DataService : IDataService
 
         _logger.LogInformation(
             "API token used.  Token: {keyId}.  Path: {requestPath}.  Validated: {isValid}.  Remote IP: {remoteIP}", 
-            keyId,
-            requestPath,
+            keyId?.Replace("\r", "").Replace("\n", ""),
+            requestPath?.Replace("\r", "").Replace("\n", ""),
             isValid,
             remoteIP);
 
