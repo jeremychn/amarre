@@ -17,6 +17,15 @@ Un fork maintenu de [Remotely](https://github.com/immense/Remotely), en françai
 </div>
 
 > [!IMPORTANT]
+> **Mise à niveau vers la 1.29 : sauvegarder la base avant.** Le premier démarrage applique trois migrations, et remettre une image plus ancienne ne les annule pas. Avec SQLite, sur l'hôte :
+> ```bash
+> docker compose stop
+> sudo mkdir -p /srv/remotely/sauvegarde-avant-1.29
+> sudo cp -a /srv/remotely/Remotely.db* /srv/remotely/sauvegarde-avant-1.29/   # votre dossier de données
+> docker compose pull && docker compose up -d
+> ```
+> PostgreSQL : `pg_dump` avant de relancer. Serveur d'abord, agents ensuite. Retour arrière : **[guide §9](docs/GUIDE.md#9-retour-arrière)**.
+>
 > **Mise à niveau vers la 1.27 — action requise si vous veniez d'une version antérieure.**
 > Le conteneur serveur tourne désormais en utilisateur **non-root** (UID 1654). Un dossier de données existant appartient à root : le serveur **ne démarrera pas** (« attempt to write a readonly database ») tant que vous n'aurez pas, une seule fois, sur l'hôte :
 > ```bash
@@ -38,7 +47,7 @@ Amarre reprend Remotely là où il s'est arrêté (code de décembre 2024) : pas
 ## Pourquoi Amarre
 
 - **L'utilisateur garde la main** : avec `EnforceAttendedAccess`, il doit accepter chaque prise en main de l'écran (pas le terminal, les scripts ni les fichiers, réservés aux techniciens et tracés dans le journal d'audit). Sinon, il est au moins prévenu au début d'une session sans surveillance (`RemoteControlNotifyUser`).
-- **Tout chez toi** : un conteneur Docker, une base SQLite ou PostgreSQL, aucun service tiers.
+- **Tout chez toi** : un conteneur Docker, une base SQLite ou PostgreSQL, aucun service tiers. Ce que le serveur enregistre sur les postes et combien de temps : [guide §13](docs/GUIDE.md#13-données-collectées-et-conservation).
 - **Maintenu et vérifié** : zéro avertissement de compilation, zéro paquet vulnérable connu, image analysée par Grype. La CI bloque toute publication qui ne passe pas.
 
 ## Ce qui change par rapport à Remotely

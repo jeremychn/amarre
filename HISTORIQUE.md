@@ -43,7 +43,7 @@ Ce dépôt repart d'un historique git vierge (27/10/2026, publication sous le no
 
 ## Octobre 2026 — Publication par fichier VERSION
 
-- **Publication** : monter le fichier `VERSION` sur `main` suffit. La release relance d'abord les contrôles de `build.yml` (zéro warning, zéro paquet vulnérable, tests, démarrage du serveur), puis publie l'image ghcr, les agents s'ils ont changé, et pose le tag `vX.Y`. Plus besoin de droits pour pousser un tag.
+- **Publication** (jusqu'à la 1.28, remplacée en décembre) : monter le fichier `VERSION` sur `main` suffit. La release relance d'abord les contrôles de `build.yml` (zéro warning, zéro paquet vulnérable, tests, démarrage du serveur), puis publie l'image ghcr, les agents s'ils ont changé, et pose le tag `vX.Y`. Plus besoin de droits pour pousser un tag.
 - **Analyse des failles de l'image** : à chaque pull request et chaque push sur `main`, l'image serveur est construite et analysée par Grype ; une faille corrigeable de sévérité moyenne ou plus bloque la publication. L'image applique les correctifs de sécurité Debian au build (`apt-get upgrade`). (Trivy en v1.8, remplacé.)
 - **Correctifs issus d'une revue de sécurité du code** :
   - viewer : les messages et noms de fichiers venant du poste distant sont affichés comme du texte (`textContent`), plus interprétés comme du HTML ;
@@ -61,6 +61,11 @@ Ce dépôt repart d'un historique git vierge (27/10/2026, publication sous le no
 - **XSS stocké (historique des scripts)** : l'entrée et la sortie d'un script, venues du poste, étaient affichées en HTML brut dans la fenêtre « Tout afficher » ; une sortie piégée s'exécutait dans la session du technicien. Encodées désormais.
 - **Fuite d'identifiant d'organisation** : `GET /api/Branding` (anonyme) renvoyait l'identifiant de l'organisation par défaut ; les endpoints anonymes de branding ne renvoient plus que le logo et le nom du produit.
 - **Conteneur non-root** : l'image serveur tourne en utilisateur `app` (UID 1654) au lieu de root. Les clés de session (DataProtection) sont rangées dans le volume `AppData` (plus de volume `keys` séparé). **Migration** d'un déploiement existant : `chown -R 1654:1654` du dossier de données, retirer le volume `keys` du compose (guide §7) ; sans copie des anciennes clés, les utilisateurs se reconnectent une fois.
+
+## Décembre 2026 — Publication en deux temps
+
+- **Version de test, puis publication** : monter `VERSION` sur `main` ne publie plus rien. Le bouton « Version de test » (onglet Actions) passe les contrôles et sort l'image `X.Y-test` et une pré-version `test-X.Y` ; après essai, « Publier » donne à cette même image les noms `X.Y` et `latest` et crée la release `vX.Y`, sans recompiler (guide §7.1).
+- **Documentation** : données collectées sur les postes et durées de conservation (guide §13), réglages HTTPS, HSTS, CORS et mises à jour simultanées (guide §12).
 
 ## Versions
 

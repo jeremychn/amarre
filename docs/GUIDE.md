@@ -20,6 +20,7 @@ Ce guide couvre tout le cycle : installation du serveur, déploiement des agents
 10. [Modifier le code](#10-modifier-le-code)
 11. [Dépannage](#11-dépannage)
 12. [Référence : configuration](#12-référence--configuration)
+13. [Données collectées et conservation](#13-données-collectées-et-conservation)
 
 ---
 
@@ -530,7 +531,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | Log agent « Clipboard is null » | Agent antérieur au correctif presse-papier : le mettre à jour |
 | Ctrl+C distant n'arrive pas (Firefox) | Cliquer ou appuyer sur une touche dans le viewer : le texte est écrit à la prochaine action |
 | `SQLite Error 13: database or disk is full`, disque plein par vagues alors que `du` ne trouve rien | Serveur antérieur à v1.13 : fichiers temporaires de SQLite supprimés mais encore ouverts (`ls -l /proc/$(docker inspect -f '{{.State.Pid}}' remotely)/fd \| grep deleted`). `docker restart remotely` libère l'espace ; passer en v1.13 corrige |
-| Un poste se connecte/déconnecte en boucle | DeviceID en double : régénérer le DeviceID du poste |
+| Un poste se connecte/déconnecte en boucle | Agent 1.28 ou antérieur, après un refus puis une coupure (par exemple juste après **Réenregistrer**) : il garde plusieurs connexions en parallèle. Redémarrer son service ([§8](#8-mettre-à-jour-les-agents)) ; corrigé dans l'agent 1.29. Sinon, DeviceID en double : régénérer le DeviceID du poste |
 | Conteneur de test : connexion impossible, aucun appareil | `Remotely_ConnectionStrings__SQLite` absente : le serveur a créé une base vide dans l'image au lieu d'utiliser `/app/AppData/Remotely.db` |
 | Pages de compte : « Trop de tentatives : réessayez dans une minute » (HTTP 429) | Plus de 20 envois de formulaire par minute depuis la même IP (depuis v1.26). Si tout le monde est bloqué en même temps : le reverse proxy n'est pas reconnu (`KnownProxies`), toutes les requêtes semblent venir de lui |
 | Viewer : « Trop d'essais : réessayez dans quelques minutes » | 10 ID de session ou clés faux en un quart d'heure pour ce compte (depuis v1.26) : attendre |
@@ -577,7 +578,7 @@ Base de données, chaînes de connexion et port : variables d'environnement du c
 |---|---|
 | `Require2FA` | 2FA obligatoire |
 | `RequireEnrollmentSecret` | Un poste inconnu doit présenter le secret d'enrôlement de son organisation (page Déploiement) pour s'enrôler. Désactivé par défaut ; à activer après avoir recoupé installeurs et déploiements (voir [§6.1](#61-secret-denrôlement-facultatif-recommandé)). Les postes déjà enrôlés ne sont pas concernés |
-| `DataRetentionInDays` | Conservation des logs et données, 90 jours par défaut (-1 = illimité, déconseillé) |
+| `DataRetentionInDays` | Conservation des logs et données, 90 jours par défaut (-1 = données sans limite, déconseillé ; les journaux du serveur sont alors gardés 7 jours). Détail : [§13](#13-données-collectées-et-conservation) |
 | `EnforceAttendedAccess` | L'utilisateur doit accepter chaque prise en main de l'écran. Terminal, scripts et fichiers ne demandent rien. Exception : sur un Windows Server, la console est acceptée d'office |
 | `RemoteControlNotifyUser` | Notification au début d'une session sans surveillance |
 | `RemoteControlRequiresAuthentication` | Le viewer exige d'être connecté |
@@ -585,6 +586,10 @@ Base de données, chaînes de connexion et port : variables d'environnement du c
 | `BannedDevices` | ID, noms ou IP à bannir (connexion refusée, ordre de désinstallation ; un agent à jour ne l'exécute que si le serveur a prouvé connaître le jeton du poste) |
 | `KnownProxies` | IP des reverse proxies autorisés à envoyer les `X-Forwarded-*` |
 | `ForceClientHttps` | Force https dans les installeurs et clients |
+| `RedirectToHttps` | Redirige les requêtes HTTP vers HTTPS. Actif par défaut. Redémarrer le conteneur après un changement |
+| `UseHsts` | Envoie l'en-tête HSTS : le navigateur refuse ensuite le HTTP pour ce nom pendant 30 jours. Désactivé par défaut ; à activer une fois le HTTPS stable, ou à laisser au reverse proxy s'il l'envoie déjà. Redémarrer le conteneur après un changement |
+| `MaxConcurrentUpdates` | Téléchargements de mise à jour d'agent servis en même temps, 10 par défaut (0 ou moins = 10) ; les autres postes attendent leur tour. Redémarrer le conteneur après un changement |
+| `TrustedCorsOrigins` | Sites web autorisés à appeler l'API depuis un navigateur, avec la session de l'utilisateur (ex. `https://intranet.example`). Vide par défaut : n'y mettre que des sites de confiance. Redémarrer le conteneur après un changement |
 | `MaxOrganizationCount` | 1 par défaut ; -1 pour plusieurs organisations |
 | `UseHttpLogging` | Journalise toutes les requêtes HTTP |
 | `Smtp*` | Envoi des e-mails (inscription, mot de passe, alertes d'état) |
@@ -593,3 +598,20 @@ Base de données, chaînes de connexion et port : variables d'environnement du c
 **API** : documentation Swagger (`/swagger`) servie seulement en développement (`ASPNETCORE_ENVIRONMENT=Development`), jamais en production. Authentification par en-tête `X-Api-Key: <ID>:<secret>` (jeton créé dans Compte → Accès API).
 
 **Console de scripts** : `/` change de shell, Haut/Bas pour l'historique, Ctrl+Q vide la sortie.
+
+## 13. Données collectées et conservation
+
+Tout reste sur le serveur : base, journaux et enregistrements sont dans `$DATA`. Certaines données sont personnelles (nom de l'utilisateur connecté, adresse IP, nom et numéro de série du poste) : en entreprise, prévenir les utilisateurs et inscrire l'outil au registre des traitements (RGPD).
+
+| Donnée | Contenu | Conservation |
+|---|---|---|
+| Fiche du poste | Nom, utilisateur connecté, IP publique, adresses MAC, système, processeur, mémoire, disques, version de l'agent, dernière connexion, dernier démarrage (agents 1.27 et plus), fabricant, modèle et numéro de série (agents 1.29 et plus) ; alias, étiquettes et notes saisis dans la console | Jusqu'à la suppression de la fiche |
+| Comptes | Adresse e-mail, mot de passe haché, groupes et droits | Jusqu'à la suppression du compte |
+| Scripts et commandes | Texte exécuté, sortie, poste, auteur et date | `DataRetentionInDays` |
+| Fichiers transférés par la console | Fichier entier, rangé en base | `DataRetentionInDays` |
+| Alertes | Poste, message et date | `DataRetentionInDays` |
+| Enregistrements de prise en main | Vidéo de l'écran, seulement si `EnableRemoteControlRecording` est actif (désactivé par défaut) | `DataRetentionInDays` |
+| Journaux du serveur | Connexions et erreurs, avec noms de postes et adresses IP | `DataRetentionInDays` |
+| Journal d'audit | Qui a fait quoi, quand, sur quel poste ([§11](#11-dépannage)) | Un an |
+
+`DataRetentionInDays` vaut 90 jours par défaut ([§12](#12-référence--configuration)). Les fiches ne sont jamais purgées toutes seules : le filtre **Silencieux ≥ 30 j** de l'accueil aide à repérer celles à supprimer, après avoir désinstallé l'agent. La base n'est pas chiffrée par Amarre : chiffrer le disque de l'hôte si besoin, et protéger de la même façon les sauvegardes et les exports CSV ou JSON.
