@@ -44,7 +44,7 @@ public class AuditLog : IAuditLog
             {
                 now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 organizationId, userName, action, deviceId, deviceName, details
-            }.Select(Escape)) + "\r\n";
+            }.Select(DeviceInventory.Escape)) + "\r\n";
 
             lock (_lock)
             {
@@ -89,16 +89,5 @@ public class AuditLog : IAuditLog
                 File.Delete(file);
             }
         }
-    }
-
-    // Les noms viennent des postes : ni ligne ajoutée, ni formule exécutée à l'ouverture dans un tableur.
-    private static string Escape(string? value)
-    {
-        var text = (value ?? string.Empty).ReplaceLineEndings(" ");
-        if (text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t')
-        {
-            text = "'" + text;
-        }
-        return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
 }

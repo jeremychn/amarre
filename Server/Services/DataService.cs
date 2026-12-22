@@ -408,6 +408,10 @@ public class DataService : IDataService
         device.TotalStorage = deviceDto.TotalStorage;
         device.AgentVersion = deviceDto.AgentVersion;
         device.LastBootTime = deviceDto.LastBootTime;
+        device.Manufacturer = InventoryText(deviceDto.Manufacturer);
+        device.Model = InventoryText(deviceDto.Model);
+        device.SerialNumber = InventoryText(deviceDto.SerialNumber);
+        device.ProcessorName = InventoryText(deviceDto.ProcessorName);
         // Adresses envoyées par le poste : 6 octets exigés, nombre plafonné (chacune devient un
         // broadcast envoyé par chaque pair au réveil).
         device.MacAddresses = MacAddressHelper.Sanitize(deviceDto.MacAddresses);
@@ -443,6 +447,10 @@ public class DataService : IDataService
         await dbContext.SaveChangesAsync();
         return Result.Ok(device);
     }
+
+    // Texte envoyé par le poste : longueur plafonnée.
+    private static string? InventoryText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Length > 200 ? value[..200] : value;
 
     public async Task<Result> AddOrUpdateSavedScript(SavedScript script, string userId)
     {

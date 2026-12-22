@@ -51,6 +51,19 @@ public class DeviceClientDto
     [DataMember]
     public string[] MacAddresses { get; set; } = Array.Empty<string>();
 
+    // Inventaire : vides pour les agents d'avant la 1.29.
+    [DataMember]
+    public string Manufacturer { get; set; } = string.Empty;
+
+    [DataMember]
+    public string Model { get; set; } = string.Empty;
+
+    [DataMember]
+    public string ProcessorName { get; set; } = string.Empty;
+
+    [DataMember]
+    public string SerialNumber { get; set; } = string.Empty;
+
     [DataMember]
     public string OrganizationID { get; set; } = string.Empty;
 

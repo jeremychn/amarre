@@ -192,6 +192,8 @@ public partial class DevicesFrame : AuthComponentBase
                     device.DeviceName?.Contains(_filter, StringComparison.OrdinalIgnoreCase) != true &&
                     device.Notes?.Contains(_filter, StringComparison.OrdinalIgnoreCase) != true &&
                     device.Platform?.Contains(_filter, StringComparison.OrdinalIgnoreCase) != true &&
+                    device.Model?.Contains(_filter, StringComparison.OrdinalIgnoreCase) != true &&
+                    device.SerialNumber?.Contains(_filter, StringComparison.OrdinalIgnoreCase) != true &&
                     device.Tags?.Contains(_filter, StringComparison.OrdinalIgnoreCase) != true)
             {
                 continue;

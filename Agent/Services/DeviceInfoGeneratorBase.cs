@@ -39,6 +39,10 @@ public abstract class DeviceInfoGeneratorBase
             OrganizationID = orgID,
             AgentVersion = AppVersionHelper.GetAppVersion(),
             HardwareId = HardwareId.Get(),
+            Manufacturer = HardwareInfo.Current.Manufacturer,
+            Model = HardwareInfo.Current.Model,
+            SerialNumber = HardwareInfo.Current.SerialNumber,
+            ProcessorName = HardwareInfo.Current.ProcessorName,
             // Même compteur que le « Temps de fonctionnement » du gestionnaire des tâches : l'arrêt avec
             // le démarrage rapide de Windows ne le remet pas à zéro, seul un redémarrage le fait.
             LastBootTime = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)

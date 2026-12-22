@@ -417,6 +417,12 @@ namespace Remotely.Server.Migrations.Sqlite
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Manufacturer")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(5000)
                         .HasColumnType("TEXT");
@@ -440,7 +446,13 @@ namespace Remotely.Server.Migrations.Sqlite
                     b.Property<int>("ProcessorCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProcessorName")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PublicIP")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SerialNumber")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ServerVerificationToken")

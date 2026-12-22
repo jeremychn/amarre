@@ -36,6 +36,23 @@
         <div class="card mb-4">
             <div class="card-header">
                 <h5 class="mb-0">
+                    <span class="oi oi-spreadsheet me-2"></span>Inventaire des postes
+                </h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">
+                    Fabricant, modèle, numéro de série, processeur, mémoire, disque, système et dernière connexion
+                    de vos postes, dans un fichier pour Excel. Le matériel est envoyé par les agents 1.29 et plus.
+                </p>
+                <button class="btn btn-primary" @onclick="DownloadInventory" disabled="@_isProcessing">
+                    <span class="oi oi-data-transfer-download me-1"></span> Télécharger (CSV)
+                </button>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">
                     <span class="oi oi-data-transfer-upload me-2"></span>Restaurer une sauvegarde
                 </h5>
             </div>
@@ -91,6 +108,13 @@
         {
             _isProcessing = false;
         }
+    }
+
+    private async Task DownloadInventory()
+    {
+        EnsureUserSet();
+        var csv = DeviceInventory.ToCsv(DataService.GetDevicesForUser(UserName), DataService.GetDeviceGroups(UserName));
+        await JsInterop.DownloadTextFile($"amarre-inventaire-{DateTimeOffset.Now:yyyyMMdd-HHmm}.csv", csv);
     }
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)

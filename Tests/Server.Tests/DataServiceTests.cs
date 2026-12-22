@@ -43,6 +43,31 @@ public class DataServiceTests
     }
 
     [TestMethod]
+    public async Task Inventaire_EnregistreAncienAgentVideEtExportSansFormule()
+    {
+        var dto = new DeviceClientDto()
+        {
+            ID = _newDeviceID,
+            OrganizationID = _testData.Org1Id,
+            DeviceName = "=CMD()",
+            Manufacturer = "Fabricant X",
+            Model = new string('M', 5000),
+            SerialNumber = "A\"1\r\nligne"
+        };
+        var device = (await _dataService.AddOrUpdateDevice(dto)).Value!;
+        Assert.AreEqual("Fabricant X", device.Manufacturer);
+        Assert.AreEqual(200, device.Model!.Length);
+        // Agent d'avant la 1.29 : champ absent.
+        Assert.IsNull(device.ProcessorName);
+
+        var lines = DeviceInventory.ToCsv([device], _dataService.GetDeviceGroups(_testData.Org1Admin1.UserName!)).Split("\r\n");
+        Assert.HasCount(3, lines);
+        StringAssert.StartsWith(lines[1], "\"'=CMD()\";");
+        StringAssert.Contains(lines[1], "\"A\"\"1 ligne\"");
+        Assert.AreEqual(lines[0].Split(';').Length, lines[1].Split(';').Length);
+    }
+
+    [TestMethod]
     [DoNotParallelize]
     public async Task EnrollmentSecret_GenereRejetteMauvaisAccepteBon()
     {

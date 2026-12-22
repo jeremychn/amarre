@@ -424,6 +424,12 @@ namespace Remotely.Server.Migrations.PostgreSql
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Manufacturer")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("text");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(5000)
                         .HasColumnType("character varying(5000)");
@@ -447,7 +453,13 @@ namespace Remotely.Server.Migrations.PostgreSql
                     b.Property<int>("ProcessorCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ProcessorName")
+                        .HasColumnType("text");
+
                     b.Property<string>("PublicIP")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SerialNumber")
                         .HasColumnType("text");
 
                     b.Property<string>("ServerVerificationToken")

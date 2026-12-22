@@ -62,6 +62,21 @@ public class Device
     [Display(Name = "Adresses MAC")]
     public string[] MacAddresses { get; set; } = Array.Empty<string>();
 
+    // Inventaire envoyé par l'agent (1.29+) : vides pour les agents plus anciens.
+    [Sortable]
+    [Display(Name = "Fabricant")]
+    public string? Manufacturer { get; set; }
+
+    [Sortable]
+    [Display(Name = "Modèle")]
+    public string? Model { get; set; }
+
+    [Display(Name = "Processeur")]
+    public string? ProcessorName { get; set; }
+
+    [Display(Name = "Numéro de série")]
+    public string? SerialNumber { get; set; }
+
     [StringLength(5000)]
     public string? Notes { get; set; }
 

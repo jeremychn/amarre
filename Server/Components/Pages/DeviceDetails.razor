@@ -107,6 +107,30 @@ else
                             </div>
                         </div>
                         <div class="form-group row">
+                            <label for="manufacturer" class="col-sm-2 col-form-label">Fabricant :</label>
+                            <div class="col-sm-10">
+                                <input type="text" class="form-control" id="manufacturer" readonly value="@(_device.Manufacturer)" />
+                            </div>
+                        </div>
+                        <div class="form-group row">
+                            <label for="model" class="col-sm-2 col-form-label">Modèle :</label>
+                            <div class="col-sm-10">
+                                <input type="text" class="form-control" id="model" readonly value="@(_device.Model)" />
+                            </div>
+                        </div>
+                        <div class="form-group row">
+                            <label for="serial-number" class="col-sm-2 col-form-label">Numéro de série :</label>
+                            <div class="col-sm-10">
+                                <input type="text" class="form-control" id="serial-number" readonly value="@(_device.SerialNumber)" />
+                            </div>
+                        </div>
+                        <div class="form-group row">
+                            <label for="processor-name" class="col-sm-2 col-form-label">Processeur :</label>
+                            <div class="col-sm-10">
+                                <input type="text" class="form-control" id="processor-name" readonly value="@(_device.ProcessorName)" />
+                            </div>
+                        </div>
+                        <div class="form-group row">
                             <label for="agent-storage-percent" class="col-sm-2 col-form-label">
                                 Disque :
                                 <button type="button" class="btn btn-link p-0 m-0" @onclick="ShowAllDisks" style="font-size: 50%">
