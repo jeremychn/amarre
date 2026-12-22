@@ -143,6 +143,7 @@ services.AddIdentityCore<RemotelyUser>(options =>
 services.AddScoped<IAuthorizationHandler, TwoFactorRequiredHandler>();
 services.AddScoped<IAuthorizationHandler, OrganizationAdminRequirementHandler>();
 services.AddScoped<IAuthorizationHandler, ServerAdminRequirementHandler>();
+services.AddScoped<IAuthorizationHandler, FullAccessRequirementHandler>();
 services.AddSingleton<IEmailSender<RemotelyUser>, IdentityNoOpEmailSender>();
 
 services.AddAuthorization(options =>
@@ -155,6 +156,11 @@ services.AddAuthorization(options =>
     options.AddPolicy(PolicyNames.OrganizationAdminRequired, builder =>
     {
         builder.Requirements.Add(new OrganizationAdminRequirement());
+    });
+
+    options.AddPolicy(PolicyNames.FullAccessRequired, builder =>
+    {
+        builder.Requirements.Add(new FullAccessRequirement());
     });
 
     options.AddPolicy(PolicyNames.ServerAdminRequired, builder =>

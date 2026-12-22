@@ -210,6 +210,12 @@ public partial class DeviceCard : AuthComponentBase
     private async Task HandleValidSubmit()
     {
         EnsureUserSet();
+        // Relu en base : la page peut être restée ouverte depuis une baisse de droits.
+        if (!DataService.HasFullAccess(User.Id))
+        {
+            ToastService.ShowToast("Action refusée : vos droits se limitent à l'assistance.", classString: "bg-warning");
+            return;
+        }
         if (!DataService.DoesUserHaveAccessToDevice(Device.ID, User))
         {
             ToastService.ShowToast("Non autorisé.", classString: "bg-warning");

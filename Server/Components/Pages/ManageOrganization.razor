@@ -111,6 +111,7 @@ else if (User is not null)
                         <tr>
                             <th>Utilisateur</th>
                             <th>Administrateur</th>
+                            <th>Droits</th>
                             <th>Groupes</th>
                             <th>Mot de passe</th>
                             <th>Supprimer</th>
@@ -124,6 +125,7 @@ else if (User is not null)
                                 @if (User.Id == orgUser.Id)
                                 {
                                     <td><input type="checkbox" readonly disabled checked="@orgUser.IsAdministrator" /></td>
+                                    <td>Complet</td>
                                     <td><button type="button" class="btn btn-secondary" title="Modifier" @onclick="() => EditDeviceGroups(orgUser)">Modifier</button></td>
                                     <td></td>
                                     <td><button type="button" class="btn btn-danger delete-user-button" disabled>Supprimer</button></td>
@@ -131,6 +133,19 @@ else if (User is not null)
                                 else
                                 {
                                     <td><input type="checkbox" @onchange="(ev) => SetUserIsAdmin(ev, orgUser)" checked="@orgUser.IsAdministrator" /></td>
+                                    <td>
+                                        @if (orgUser.IsAdministrator)
+                                        {
+                                            <text>Complet</text>
+                                        }
+                                        else
+                                        {
+                                            <select class="form-select form-select-sm w-auto" aria-label="Droits de @orgUser.UserName" @onchange="(ev) => SetAssistanceOnly(ev, orgUser)">
+                                                <option value="false" selected="@(!orgUser.AssistanceOnly)">Complet</option>
+                                                <option value="true" selected="@orgUser.AssistanceOnly">Assistance</option>
+                                            </select>
+                                        }
+                                    </td>
                                     <td><button type="button" class="btn btn-secondary" title="Modifier" @onclick="() => EditDeviceGroups(orgUser)">Modifier</button></td>
                                     <td><button type="button" class="btn btn-danger" title="Réinitialiser le mot de passe" @onclick="() => ResetPassword(orgUser)">Réinitialiser</button></td>
                                     <td><button type="button" class="btn btn-danger" title="Supprimer l'utilisateur" @onclick="() => DeleteUser(orgUser)">Supprimer</button></td>

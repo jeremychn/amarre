@@ -77,6 +77,12 @@ public partial class SavedScripts : AuthComponentBase
     {
         EnsureUserSet();
 
+        // Relu en base : la page peut être restée ouverte depuis une baisse de droits.
+        if (!DataService.HasFullAccess(User.Id))
+        {
+            ToastService.ShowToast("Action refusée : vos droits se limitent à l'assistance.", classString: "bg-warning");
+            return;
+        }
         if (_selectedScript is null)
         {
             return;

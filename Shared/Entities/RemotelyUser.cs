@@ -8,7 +8,14 @@ public class RemotelyUser : IdentityUser
 {
     public ICollection<Alert> Alerts { get; set; } = new List<Alert>();
 
+    /// <summary>Droits limités à l'assistance (prise en main, chat, réveil). Sans effet sur un administrateur.</summary>
+    public bool AssistanceOnly { get; set; }
+
     public List<DeviceGroup> DeviceGroups { get; set; } = new();
+
+    // Pour l'affichage : une action vérifie IDataService.HasFullAccess, relu en base.
+    [JsonIgnore]
+    public bool HasFullAccess => IsAdministrator || !AssistanceOnly;
     public bool IsAdministrator { get; set; }
     public bool IsServerAdmin { get; set; }
 

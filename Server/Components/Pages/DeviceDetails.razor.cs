@@ -189,6 +189,13 @@ public partial class DeviceDetails : AuthComponentBase
             return Task.CompletedTask;
         }
 
+        // Relu en base : la page peut être restée ouverte depuis une baisse de droits.
+        if (User is null || !DataService.HasFullAccess(User.Id))
+        {
+            ToastService.ShowToast("Action refusée : vos droits se limitent à l'assistance.", classString: "bg-warning");
+            return Task.CompletedTask;
+        }
+
         DataService.UpdateDevice(
             _device.ID,
             _device.Tags,

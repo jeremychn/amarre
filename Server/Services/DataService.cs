@@ -51,6 +51,11 @@ public interface IDataService
 
     Task ChangeUserIsAdmin(string organizationId, string targetUserId, bool isAdmin);
 
+    /// <summary>Faux pour un compte limité à l'assistance, ou absent. Relu en base.</summary>
+    bool HasFullAccess(string userId);
+
+    Task SetAssistanceOnly(string organizationId, string targetUserId, bool assistanceOnly);
+
     Task CleanupOldRecords();
 
     Task<Result<ApiToken>> CreateApiToken(string userName, string tokenName, string secretHash);
@@ -745,6 +750,28 @@ public class DataService : IDataService
 
             targetUser.IsAdministrator = isAdmin;
             dbContext.SaveChanges();
+        }
+    }
+
+    public bool HasFullAccess(string userId)
+    {
+        using var dbContext = _appDbFactory.GetContext();
+
+        return dbContext.Users.Any(x => x.Id == userId && (x.IsAdministrator || !x.AssistanceOnly));
+    }
+
+    public async Task SetAssistanceOnly(string organizationId, string targetUserId, bool assistanceOnly)
+    {
+        using var dbContext = _appDbFactory.GetContext();
+
+        var targetUser = await dbContext.Users.FirstOrDefaultAsync(x =>
+            x.OrganizationID == organizationId &&
+            x.Id == targetUserId);
+
+        if (targetUser != null)
+        {
+            targetUser.AssistanceOnly = assistanceOnly;
+            await dbContext.SaveChangesAsync();
         }
     }
 

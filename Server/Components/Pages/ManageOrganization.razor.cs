@@ -456,7 +456,22 @@ public partial class ManageOrganization : AuthComponentBase
         }
 
         await DataService.ChangeUserIsAdmin(User.OrganizationID, orgUser.Id, isAdmin);
+        orgUser.IsAdministrator = isAdmin;
         ToastService.ShowToast("Droits d'administrateur modifiés.");
+    }
+
+    private async Task SetAssistanceOnly(ChangeEventArgs args, RemotelyUser orgUser)
+    {
+        EnsureUserSet();
+
+        if (!await IsStillAdmin() || !CanManage(orgUser) || !bool.TryParse($"{args.Value}", out var assistanceOnly))
+        {
+            return;
+        }
+
+        await DataService.SetAssistanceOnly(User.OrganizationID, orgUser.Id, assistanceOnly);
+        orgUser.AssistanceOnly = assistanceOnly;
+        ToastService.ShowToast("Droits modifiés.");
     }
 
     private void ShowDefaultOrgHelp()
@@ -499,7 +514,9 @@ public partial class ManageOrganization : AuthComponentBase
         ModalService.ShowModal("Utilisateurs", new[]
         {
             "Les utilisateurs de l'organisation se gèrent ici.",
-            "Les administrateurs ont accès à cet écran et à tous les appareils."
+            "Les administrateurs ont accès à cet écran et à tous les appareils.",
+            "Droits « Complet » : tout, sur les appareils de ses groupes. Droits « Assistance » : prise en main, chat et réveil " +
+            "seulement ; ni terminal, ni scripts, ni fichiers, ni modification ou suppression d'un appareil."
         });
     }
 }

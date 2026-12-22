@@ -1,5 +1,5 @@
 @page "/backup"
-@attribute [Authorize]
+@attribute [Authorize(Policy = PolicyNames.FullAccessRequired)]
 @inherits AuthComponentBase
 
 @inject IDataService DataService
@@ -151,6 +151,12 @@
     private async Task Restore()
     {
         EnsureUserSet();
+        // Relu en base : la page peut être restée ouverte depuis une baisse de droits.
+        if (!DataService.HasFullAccess(User.Id))
+        {
+            ToastService.ShowToast("Action refusée : vos droits se limitent à l'assistance.", classString: "bg-warning");
+            return;
+        }
         if (_backup is null)
         {
             return;

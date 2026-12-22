@@ -451,6 +451,12 @@ public partial class DevicesFrame : AuthComponentBase
     private async Task MoveSelectedToGroup()
     {
         EnsureUserSet();
+        // Relu en base : la page peut être restée ouverte depuis une baisse de droits.
+        if (!DataService.HasFullAccess(User.Id))
+        {
+            ToastService.ShowToast("Action refusée : vos droits se limitent à l'assistance.", classString: "bg-warning");
+            return;
+        }
         var group = _deviceGroups.Find(x => x.ID == _bulkGroupId);
         if (group is null)
         {

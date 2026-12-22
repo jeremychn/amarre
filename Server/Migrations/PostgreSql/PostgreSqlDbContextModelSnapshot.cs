@@ -835,6 +835,9 @@ namespace Remotely.Server.Migrations.PostgreSql
                 {
                     b.HasBaseType("Microsoft.AspNetCore.Identity.IdentityUser");
 
+                    b.Property<bool>("AssistanceOnly")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsAdministrator")
                         .HasColumnType("boolean");
 

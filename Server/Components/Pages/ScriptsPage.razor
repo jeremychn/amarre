@@ -1,5 +1,5 @@
 ﻿@page "/scripts/{activeTab?}"
-@attribute [Authorize]
+@attribute [Authorize(Policy = PolicyNames.FullAccessRequired)]
 @inherits AuthComponentBase
 
 <CascadingValue Value="this">

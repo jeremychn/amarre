@@ -9,6 +9,7 @@ using Remotely.Server.Hubs;
 using Remotely.Server.Services.Stores;
 using Remotely.Server.Tests.Mocks;
 using Remotely.Shared.Entities;
+using Remotely.Shared.Enums;
 using Remotely.Shared.Extensions;
 using Remotely.Shared.Interfaces;
 using System.Threading.Tasks;
@@ -79,6 +80,51 @@ public class CircuitConnectionTests
         _auditLog.Verify(x => x.Write(
             _testData.Org1Id, _testData.Org1Admin1.UserName, "Suppression de la fiche", _testData.Org1Device1.ID, It.IsAny<string?>(), null), Times.Once);
         _auditLog.VerifyNoOtherCalls();
+    }
+
+    // Compte limité à l'assistance, avec accès au poste : seul le droit bloque. Page ouverte avant la baisse de droits.
+    [TestMethod]
+    public async Task AssistanceSeulement_ActionsRefusees()
+    {
+        var user = _testData.Org1User1;
+        var device = _testData.Org1Device1;
+        await _dataService.AddDeviceToGroup(device.ID, _testData.Org1Group1.ID);
+        _dataService.AddUserToDeviceGroup(_testData.Org1Id, _testData.Org1Group1.ID, $"{user.UserName}", out _);
+        _circuitConnection.User = user;
+        Assert.IsTrue(_dataService.HasFullAccess(user.Id));
+
+        // Une autre organisation ne peut pas changer ses droits.
+        await _dataService.SetAssistanceOnly(_testData.Org2Id, user.Id, true);
+        Assert.IsTrue(_dataService.HasFullAccess(user.Id));
+        await _dataService.SetAssistanceOnly(_testData.Org1Id, user.Id, true);
+        Assert.IsFalse(_dataService.HasFullAccess(user.Id));
+        Assert.IsTrue(_dataService.DoesUserHaveAccessToDevice(device.ID, user));
+
+        string[] ids = [device.ID];
+        await _circuitConnection.ExecuteCommandOnAgent(ScriptingShell.PSCore, "dir", ids);
+        await _circuitConnection.GetPowerShellCompletions("dir", 0, default, null);
+        await _circuitConnection.GetRemoteLogs(device.ID);
+        await _circuitConnection.DeleteRemoteLogs(device.ID);
+        await _circuitConnection.UpdateAgents(ids);
+        await _circuitConnection.UninstallAgents(ids);
+        await _circuitConnection.RemoveDevices(ids);
+        await _circuitConnection.UpdateTags(device.ID, "nouveau");
+        await _circuitConnection.RunScript(ids, System.Guid.NewGuid(), 1, ScriptInputType.OneTimeScript, false);
+        Assert.IsFalse(await _circuitConnection.TransferFileFromBrowserToAgent(device.ID, "t", []));
+        Assert.IsFalse((await _circuitConnection.ListDeviceDirectory(device.ID, "")).IsSuccess);
+        Assert.IsFalse((await _circuitConnection.DownloadDeviceFile(device.ID, "x")).IsSuccess);
+        Assert.IsFalse((await _circuitConnection.UploadFilesToDeviceFolder(device.ID, "x", [])).IsSuccess);
+
+        _toastService.Verify(x => x.ShowToast(It.Is<string>(m => m.StartsWith("Action refusée")), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>()), Times.Exactly(13));
+        _agentHubContextFixture.HubContextMock.VerifyNoOtherCalls();
+        _agentSessionCache.VerifyNoOtherCalls();
+        _auditLog.VerifyNoOtherCalls();
+        var stored = (await _dataService.GetDevice(device.ID)).Value!;
+        Assert.AreNotEqual("nouveau", stored.Tags);
+
+        // Un administrateur garde tout.
+        await _dataService.ChangeUserIsAdmin(_testData.Org1Id, user.Id, true);
+        Assert.IsTrue(_dataService.HasFullAccess(user.Id));
     }
 
     [TestMethod]

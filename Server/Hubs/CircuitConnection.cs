@@ -123,6 +123,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public Task DeleteRemoteLogs(string deviceId)
     {
+        if (!RequireFullAccess())
+        {
+            return Task.CompletedTask;
+        }
+
         var (canAccess, key) = CanAccessDevice(deviceId);
         if (!canAccess)
         {
@@ -139,6 +144,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task ExecuteCommandOnAgent(ScriptingShell shell, string command, string[] deviceIDs)
     {
+        if (!RequireFullAccess())
+        {
+            return;
+        }
+
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
 
         _logger.LogInformation("Command executed by {username}.  Shell: {shell}.  Command: {command}.  Devices: {deviceIds}",
@@ -165,6 +175,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public Task GetPowerShellCompletions(string inputText, int currentIndex, CompletionIntent intent, bool? forward)
     {
+        if (!RequireFullAccess())
+        {
+            return Task.CompletedTask;
+        }
+
         var device = _cardStore.SelectedDevices.FirstOrDefault();
         if (device is null)
         {
@@ -187,6 +202,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public Task GetRemoteLogs(string deviceId)
     {
+        if (!RequireFullAccess())
+        {
+            return Task.CompletedTask;
+        }
+
         var (canAccess, key) = CanAccessDevice(deviceId);
         if (!canAccess)
         {
@@ -224,6 +244,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task UpdateAgents(string[] deviceIDs)
     {
+        if (!RequireFullAccess())
+        {
+            return;
+        }
+
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
         var connections = GetActiveConnectionsForUserOrg(deviceIDs);
         await _agentHubContext.Clients.Clients(connections).ReinstallAgent();
@@ -313,7 +338,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public Task RemoveDevices(string[] deviceIDs)
     {
-        if (User is not null)
+        if (User is not null && RequireFullAccess())
         {
             var filterDevices = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
             LogDeviceRemoval(filterDevices, uninstall: false);
@@ -337,6 +362,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         }
         else if (User is not null)
         {
+            if (!RequireFullAccess())
+            {
+                return;
+            }
+
             username = User.UserName;
             deviceIds = _dataService.FilterDeviceIdsByUserPermission(deviceIds.ToArray(), User);
         }
@@ -415,6 +445,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task<bool> TransferFileFromBrowserToAgent(string deviceId, string transferId, string[] fileIds)
     {
+        if (!RequireFullAccess())
+        {
+            return false;
+        }
+
         if (!_agentSessionCache.TryGetConnectionId(deviceId, out var connectionId))
         {
             return false;
@@ -452,6 +487,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task<Result<DeviceFileListDto>> ListDeviceDirectory(string deviceId, string path)
     {
+        if (!RequireFullAccess())
+        {
+            return Result.Fail<DeviceFileListDto>(AssistanceOnlyMessage);
+        }
+
         var (canAccess, connectionId) = CanAccessDevice(deviceId);
         if (!canAccess)
         {
@@ -474,6 +514,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task<Result<string>> DownloadDeviceFile(string deviceId, string path)
     {
+        if (!RequireFullAccess())
+        {
+            return Result.Fail<string>(AssistanceOnlyMessage);
+        }
+
         var (canAccess, connectionId) = CanAccessDevice(deviceId);
         if (!canAccess)
         {
@@ -508,6 +553,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task<Result> UploadFilesToDeviceFolder(string deviceId, string folder, string[] fileIds)
     {
+        if (!RequireFullAccess())
+        {
+            return Result.Fail(AssistanceOnlyMessage);
+        }
+
         var (canAccess, connectionId) = CanAccessDevice(deviceId);
         if (!canAccess)
         {
@@ -548,6 +598,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task UninstallAgents(string[] deviceIDs)
     {
+        if (!RequireFullAccess())
+        {
+            return;
+        }
+
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
         var connections = GetActiveConnectionsForUserOrg(deviceIDs);
         await _agentHubContext.Clients.Clients(connections).UninstallAgent();
@@ -577,6 +632,11 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
     public async Task UpdateTags(string deviceID, string tags)
     {
+        if (!RequireFullAccess())
+        {
+            return;
+        }
+
         if (_dataService.DoesUserHaveAccessToDevice(deviceID, User))
         {
             if (tags.Length > 200)
@@ -686,6 +746,19 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
             _logger.LogError(ex, "Error while waking devices.");
             return Result.Fail(ex);
         }
+    }
+
+    private const string AssistanceOnlyMessage = "Action refusée : vos droits se limitent à l'assistance.";
+
+    private bool RequireFullAccess()
+    {
+        if (_dataService.HasFullAccess(User.Id))
+        {
+            return true;
+        }
+
+        _toastService.ShowToast(AssistanceOnlyMessage, classString: "bg-warning");
+        return false;
     }
 
     private (bool canAccess, string connectionId) CanAccessDevice(string deviceId)
