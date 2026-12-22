@@ -106,14 +106,16 @@
                 "Account/LoginWith2fa",
                 new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = Input.RememberMe });
         }
-        else if (result.IsLockedOut)
-        {
-            Logger.LogWarning("User account locked out.");
-            RedirectManager.RedirectTo("Account/Lockout");
-        }
         else
         {
-            errorMessage = "Erreur : tentative de connexion invalide.";
+            if (result.IsLockedOut)
+            {
+                Logger.LogWarning("User account locked out.");
+            }
+
+            // Même réponse pour un compte verrouillé, un mauvais mot de passe et un compte inconnu :
+            // une page à part dirait que l'adresse a un compte.
+            errorMessage = "Erreur : tentative de connexion invalide. Après 5 échecs, un compte est verrouillé pendant 15 minutes.";
         }
     }
 

@@ -20,6 +20,7 @@ public partial class ManageOrganization : AuthComponentBase
     private bool _inviteAsAdmin;
     private string _inviteEmail = string.Empty;
     private bool _isLoading = true;
+    private Uri? _linkBaseUri;
     private string _newDeviceGroupName = string.Empty;
     private Organization? _organization;
     private string _selectedDeviceGroupId = string.Empty;
@@ -277,6 +278,10 @@ public partial class ManageOrganization : AuthComponentBase
             return;
         }
 
+        // Même base que les invitations de l'API : l'admin peut avoir ouvert la page par une adresse interne.
+        var settings = await DataService.GetSettings();
+        _linkBaseUri = PublicUrl.Resolve(settings.PublicUrl, settings.ServerUrl, NavManager.BaseUri);
+
         _organization = orgResult.Value;
         _orgUsers.Clear();
         _invites.Clear();
@@ -323,7 +328,7 @@ public partial class ManageOrganization : AuthComponentBase
 
         var code = await UserManager.GeneratePasswordResetTokenAsync(user);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-        var resetUrl = $"{NavManager.BaseUri}Account/ResetPassword?code={code}";
+        var resetUrl = $"{_linkBaseUri}Account/ResetPassword?code={code}";
 
         await ModalService.ShowModal("Réinitialisation du mot de passe", builder =>
         {
@@ -387,9 +392,9 @@ public partial class ManageOrganization : AuthComponentBase
                 return;
             }
 
-            var inviteURL = $"{NavManager.BaseUri}Invite/{newInvite.Value.ID}";
+            var inviteURL = $"{_linkBaseUri}Invite/{newInvite.Value.ID}";
             var emailResult = await EmailSender.SendEmailAsync(invite.InvitedUser, "Invitation à rejoindre une organisation Amarre",
-                    $@"<img src='{NavManager.BaseUri}images/Remotely_Logo.png'/>
+                    $@"<img src='{HtmlEncoder.Default.Encode($"{_linkBaseUri}images/Remotely_Logo.png")}'/>
                             <br><br>
                             Bonjour,
                             <br><br>

@@ -156,7 +156,7 @@ else if (User is not null)
                                 <td class="middle-aligned"><input type="checkbox" checked="@invite.IsAdmin" disabled /></td>
                                 <td class="middle-aligned">
                                     <label class="control-label">
-                                        <a href="@(NavManager.BaseUri)Invite/@invite.ID">Lien d'invitation</a>
+                                        <a href="@(_linkBaseUri)Invite/@invite.ID">Lien d'invitation</a>
                                     </label>
                                 </td>
                                 <td><button type="button" class="btn btn-danger" invite="@invite.ID" @onclick="() => DeleteInvite(invite)">Supprimer</button></td>

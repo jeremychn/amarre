@@ -35,6 +35,12 @@ public class AccountSignInManager(
             return SignInResult.Failed;
         }
 
+        // Compte déjà verrouillé : Identity répond sans vérifier le mot de passe, donc plus vite qu'ailleurs.
+        if (UserManager.SupportsUserLockout && await UserManager.IsLockedOutAsync(user))
+        {
+            VerifyDummyPassword(UserManager.PasswordHasher, password);
+        }
+
         return await PasswordSignInAsync(user, password, isPersistent, lockoutOnFailure);
     }
 
