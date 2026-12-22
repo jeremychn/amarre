@@ -3,7 +3,8 @@
 #
 # Usage (root, sur le serveur Docker) :
 #   ./maj-agents.sh              -> dernière release (pas une pré-version) qui contient Content.zip
-#   ./maj-agents.sh v1.17        -> release précise (ou agents-X.Y, lancement manuel)
+#   ./maj-agents.sh v1.17        -> release précise
+#   ./maj-agents.sh test-1.29    -> version de test, sur une instance de test seulement
 #   GARDER_WIN64=1 ./maj-agents.sh   -> ne touche pas aux agents Windows x64
 #                                       (évite la mise à jour de tous les postes Windows)
 #
@@ -28,7 +29,7 @@ import json, sys
 d = json.load(sys.stdin)
 for r in ([r for r in d if not r["prerelease"]] if isinstance(d, list) else [d]):
     for a in r["assets"]:
-        if a["name"] == "Content.zip":
+        if a["name"] in ("Content.zip", "Content-test.zip"):
             print(a["url"], r["tag_name"]); sys.exit()
 sys.exit("Aucune release avec Content.zip")')
 set -- $ASSET

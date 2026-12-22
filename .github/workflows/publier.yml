@@ -1,0 +1,68 @@
+# « Publier » : donne à la version de test (release.yml) son nom définitif, sans rien recompiler.
+#   - l'image testée reçoit les noms X.Y et latest ;
+#   - Content-test.zip devient Content.zip dans la release vX.Y, posée sur le commit testé ;
+#   - la pré-version test-X.Y est supprimée.
+name: Publier
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version testée à publier (X.Y), pour confirmer
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publier:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # release GitHub et tag
+      packages: write # noms X.Y et latest de l'image
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      V: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Vérifier la version de test
+        run: |
+          stop() { echo "::error title=Publier::$1"; exit 1; }
+          [[ "$V" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || stop "Version X.Y attendue."
+          [ "$(tr -cd '0-9.' < VERSION)" = "$V" ] || stop "VERSION a changé depuis : relancer la version de test."
+          if git ls-remote --exit-code --tags origin "refs/tags/v$V" > /dev/null; then stop "v$V est déjà publiée."; fi
+          mkdir dist
+          gh release download "test-$V" --dir dist || stop "Pré-version test-$V introuvable."
+          [ "$(jq -r .version dist/test.json)" = "$V" ] || stop "test.json ne correspond pas à $V."
+          image=$(jq -r .image dist/test.json)
+          commit=$(jq -r .commit dist/test.json)
+          [[ "$image" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || stop "Empreinte de l'image invalide."
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || stop "Commit invalide."
+          if [ "$(jq -r .agents dist/test.json)" = true ]; then
+            [ -f dist/Content-test.zip ] || stop "Content-test.zip manque dans la pré-version."
+            mv dist/Content-test.zip dist/Content.zip
+          fi
+          { echo "IMAGE_TESTEE=$image"; echo "COMMIT=$commit"; echo "PREV=$(jq -r .agentsPrecedents dist/test.json)"; } >> "$GITHUB_ENV"
+
+      - name: Nommer l'image testée
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "${IMAGE_TESTEE%@*}:$V" -t "${IMAGE_TESTEE%@*}:latest" "$IMAGE_TESTEE"
+
+      - name: Release GitHub
+        run: |
+          image="Image serveur : ${IMAGE_TESTEE%@*}:$V"
+          if [ -f dist/Content.zip ]; then
+            gh release create "v$V" dist/Content.zip --target "$COMMIT" --title "v$V (agents $V)" \
+              --notes "Agents v$V (manifeste signé, sans Authenticode) : Windows x64/x86, Linux x64/arm64, macOS x64/arm64. Décompresser Content.zip dans le volume content du serveur. $image"
+          else
+            gh release create "v$V" --target "$COMMIT" --title "v$V (agents inchangés)" \
+              --notes "Agents inchangés depuis $PREV : garder ceux de cette release. $image"
+          fi
+          gh release delete "test-$V" --cleanup-tag --yes

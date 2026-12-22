@@ -184,9 +184,9 @@ Les agents ne sont **ni dans le dépôt ni dans l'image** (exclus par `.gitignor
 
 ### 5.1 Ce que produit la release
 
-Le job `agents` de `.github/workflows/release.yml` tourne à chaque version publiée (`VERSION` ou tag `vX.Y`), **seulement si le code des agents a changé** depuis le tag précédent (`Agent`, `Desktop.*`, `Shared`, `Directory.Build.props`). Sinon la release sort « (agents inchangés) », sans fichier. Lancement manuel (Actions → Release → **Run workflow**) : les agents sont toujours recompilés, release `agents-<version>` (relancé sur le même commit, il remplace le `Content.zip` de cette release). Il ne publie **pas** d'image serveur : `latest` ne bouge qu'avec une version publiée.
+Les agents sont compilés avec la version de test ([§7.1](#71-méthode-a--image-depuis-github-recommandé)), **seulement si leur code a changé** depuis la dernière version publiée (`Agent`, `Desktop.*`, `Shared`, `Directory.Build.props`, scripts d'installation). Sinon la release sort « (agents inchangés) », sans fichier.
 
-Version des agents = celle de la release qui les recompile (`X.Y`, comme le serveur) : un serveur 1.17 peut servir des agents 1.15 si leur code n'a pas changé depuis. En lancement manuel, version du fichier `VERSION`. La release contient un seul fichier, **`Content.zip`**, à l'image du dossier `content` :
+Version des agents = celle de la release qui les recompile (`X.Y`, comme le serveur) : un serveur 1.17 peut servir des agents 1.15 si leur code n'a pas changé depuis. La release contient un seul fichier, **`Content.zip`**, à l'image du dossier `content` :
 
 | Fichier | Rôle |
 |---|---|
@@ -326,7 +326,7 @@ Si un seul point échoue, l'agent ne lance rien, note « Mise à jour refusée :
 
 | Clé | Où est la clé privée | Rôle |
 |---|---|---|
-| principale | secret GitHub `AMARRE_UPDATE_KEY` (PEM) + gestionnaire de mots de passe | signe `Manifest.txt` à chaque release (`release.yml`) |
+| principale | secret GitHub `AMARRE_UPDATE_KEY` (PEM) + gestionnaire de mots de passe | signe `Manifest.txt` à chaque version de test (`release.yml`) |
 | secours | gestionnaire de mots de passe seulement, hors ligne | remplace la principale si elle est perdue ou volée |
 
 Sans le secret, la release échoue au lieu de publier des agents sans manifeste. Le poser une fois, depuis le dossier qui contient la clé :
@@ -424,23 +424,17 @@ Mêmes deux méthodes qu'à l'installation ([§3](#3-installer-le-serveur-premi�
 
 ### 7.1 Méthode A : image depuis GitHub (recommandé)
 
-**Publier** : changer le fichier `VERSION` (`X.Y` ou `X.Y.Z`) et pousser sur `main` :
+**Publier** se fait en deux boutons de l'onglet **Actions**, avec un essai entre les deux. On publie exactement ce qui a été testé, sans recompiler.
 
-```bash
-echo 1.18 > VERSION
-git commit -S -am "Version 1.18"
-git push
-```
+1. Changer le fichier `VERSION` (`X.Y` ou `X.Y.Z`) et pousser sur `main`. Rien ne se publie tout seul.
+2. **Version de test** → **Run workflow** (~20 min) :
+   - lance les contrôles de `build.yml` (zéro warning, zéro paquet vulnérable, tests, démarrage du serveur, image analysée par Grype) : rien ne sort s'ils échouent ;
+   - pousse l'image `ghcr.io/jeremychn/amarre:X.Y-test`, sans toucher à `latest` ;
+   - crée la pré-version `test-X.Y`, avec `Content-test.zip` si les agents ont changé.
+3. Essayer sur une **instance de test** : serveur, base et dossier `content` séparés, postes sans agent de production. Agents : `DEST=<content de test> ./Utilities/maj-agents.sh test-X.Y`. Essai raté : corriger sur `main` et relancer **Version de test**, qui remplace la précédente. Un agent qui a déjà pris l'essai compare l'empreinte du paquet et prend le nouveau.
+4. **Publier** → **Run workflow**, saisir `X.Y` : l'image testée reçoit les noms `X.Y` et `latest`, `Content-test.zip` devient `Content.zip` dans la release `vX.Y`, la pré-version est supprimée. Refusé si `VERSION` a changé depuis ou si `vX.Y` existe déjà.
 
-Si le tag `v1.18` n'existe pas encore, le workflow `.github/workflows/release.yml` (onglet **Actions**, ~20 min) :
-
-- lance les contrôles de `build.yml` (zéro warning, zéro paquet vulnérable, tests, démarrage du serveur) : rien n'est publié s'ils échouent ;
-- analyse l'image serveur avec Grype : une faille corrigeable de sévérité moyenne ou plus bloque la publication ;
-- pousse l'image serveur `ghcr.io/jeremychn/amarre:1.18` (et `latest`) ;
-- joint les agents à la release (`Content.zip`) seulement s'ils ont changé ([§5.1](#51-ce-que-produit-la-release)) ;
-- crée la release et le tag `v1.18`.
-
-Un push sans changement de version ne publie rien. Pousser un tag à la main (`git tag v1.18 && git push origin v1.18`) donne le même résultat.
+`Content-test.zip` est signé avec la vraie clé et téléchargeable par tous : si l'essai révèle une faille, supprimer la pré-version et passer au numéro suivant.
 
 **Déployer** sur le serveur (image publique : aucune connexion au registre) :
 
@@ -508,7 +502,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
   npx -y -p typescript@5.6.2 tsc -p Server/wwwroot/src/tsconfig.json
   ```
   puis commiter `.ts`, `.js` et `.js.map`. Mise en prod : [§7](#7-mettre-à-jour-le-serveur).
-- **Agent / Desktop** (`Agent`, `Desktop.*`, `Shared`) : monter `VERSION`, la release recompile les agents ; les déployer ([§5](#5-publier-et-déployer-les-agents)).
+- **Agent / Desktop** (`Agent`, `Desktop.*`, `Shared`) : monter `VERSION`, la version de test recompile les agents ; les déployer une fois publiés ([§5](#5-publier-et-déployer-les-agents)).
 - **Serveur** (`Server`, `Shared`) : [§7](#7-mettre-à-jour-le-serveur).
 - **Pull request et push sur `main`** : la CI (`.github/workflows/build.yml`) refuse le moindre warning, paquet vulnérable ou faille corrigeable de sévérité moyenne ou plus dans l'image (Grype), lance les tests, démarre le serveur (migration SQLite) et teste inscription + connexion (`Utilities/test-login.sh`). Fusionner seulement au vert.
 
@@ -519,7 +513,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | `dotnet publish` : « node could not be run » | Ajouter `-p:TypeScriptCompileBlocked=true` |
 | Installation de l'agent en 404 | Le zip ou le script `Install-*` n'est pas dans `$DATA/content` |
 | `maj-agents.sh` : « Release introuvable » | Tag mal saisi (`v1.15`, pas `1.15`) |
-| `maj-agents.sh` : « Aucune release avec Content.zip » | Lancer la workflow à la main (Actions → Release → Run workflow) |
+| `maj-agents.sh` : « Aucune release avec Content.zip » | Donner le tag d'une release plus ancienne qui le contient (`maj-agents.sh v1.28`) |
 | `@`, `#`, `{` ou pavé numérique sans effet ou faux sur le poste distant | Serveur antérieur à v1.6, ou ancien JS en cache (Ctrl+F5) |
 | Poste qui ne revient plus, journal serveur « Jeton d'agent absent ou faux » | Le jeton du poste et celui du serveur diffèrent (agent réinstallé, base restaurée, agent antérieur à la 1.19). **À distance** : page Déploiement, **Postes refusés**, bouton **Réenregistrer** (voir [ci-dessous](#récupérer-un-poste-refusé-sans-y-aller)). Ne pas supprimer l'appareil avant |
 | Poste qui ne revient plus, journal de l'agent « Le serveur ne connaît pas le jeton de ce poste » (journal serveur « inconnu du serveur mais déjà enrôlé », ou « secret d'enrôlement absent ou faux » si le secret est exigé) | Sa fiche a été supprimée alors que l'agent tournait encore. **À distance** : page Déploiement, **Postes refusés**, bouton **Réenregistrer** (voir [ci-dessous](#récupérer-un-poste-refusé-sans-y-aller)). Sans suppression récente : le poste parle peut-être à un autre serveur que le vôtre |

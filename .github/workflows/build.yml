@@ -1,5 +1,5 @@
-# Vérifie que tout compile sans warning ni paquet vulnérable à chaque pull request (rien n'est publié).
-# Appelé aussi par release.yml à chaque push sur main et avant toute publication.
+# Vérifie que tout compile sans warning ni paquet vulnérable à chaque pull request et push sur main (rien n'est publié).
+# Appelé aussi par release.yml avant toute version de test.
 #   - serveur + tests : Linux
 #   - viewer : les .js commités doivent correspondre aux .ts (tsc 7, comme Microsoft.TypeScript.MSBuild)
 #   - agents et applis de prise de main : Windows (Desktop.Win ne compile que sous Windows)
@@ -9,6 +9,8 @@ name: Build
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
   workflow_call:
   # Chaque lundi : un nouvel avis de sécurité (NuGet, image) fait échouer ce contrôle avant la prochaine release.
