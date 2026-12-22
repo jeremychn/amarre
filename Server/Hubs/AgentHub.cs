@@ -193,7 +193,7 @@ public class AgentHub : Hub<IAgentHubClient>
                 (!storedDevice.IsSuccess || string.IsNullOrEmpty(storedDevice.Value.ServerVerificationToken));
 
             // Fiche supprimée : l'agent refusera ce serveur, qu'il ait ou non le secret d'enrôlement.
-            if (tokenIsUnknown && _refusedAgents.IsAuthorized(device.ID, device.OrganizationID))
+            if (tokenIsUnknown && _refusedAgents.ShouldOrderNewId(device))
             {
                 await RefuseOrRecover(device, AgentRefusal.UnknownToken);
                 return false;
@@ -238,6 +238,10 @@ public class AgentHub : Hub<IAgentHubClient>
             else
             {
                 _refusedAgents.Remove(device.ID);
+                if (agentHasToken)
+                {
+                    _refusedAgents.EndAuthorization(device);
+                }
             }
 
             // Appareil supprimé puis recréé alors que l'agent garde son jeton : le serveur ne peut plus le reprendre
@@ -275,7 +279,7 @@ public class AgentHub : Hub<IAgentHubClient>
     // (nouvel ID, nouveau jeton). Il n'hérite de rien de l'ancienne fiche.
     private async Task RefuseOrRecover(DeviceClientDto device, AgentRefusal reason)
     {
-        if (!_refusedAgents.IsAuthorized(device.ID, device.OrganizationID))
+        if (!_refusedAgents.ShouldOrderNewId(device))
         {
             _refusedAgents.Record(device, reason);
             return;
@@ -520,6 +524,7 @@ public class AgentHub : Hub<IAgentHubClient>
                 _logger.LogInformation(
                     "Agent {DeviceName} ({DeviceId}) déconnecté : {Reason}",
                     Device.DeviceName, Device.ID, exception?.Message ?? "fermeture normale");
+                _refusedAgents.RenewAuthorization(Device);
             }
             else
             {
@@ -647,7 +652,6 @@ public class AgentHub : Hub<IAgentHubClient>
         // En base d'abord : si l'écriture échoue, l'agent le voit et recommence.
         _dataService.SetServerVerificationToken(Device.ID, verificationToken);
         Device.ServerVerificationToken = verificationToken;
-        _refusedAgents.EndAuthorization(Device);
     }
 
     public Task TransferCompleted(string transferId, string requesterId)

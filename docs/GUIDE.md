@@ -539,8 +539,8 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 Depuis la v1.29, un agent qui tourne mais que le serveur refuse apparaît dans la page **Déploiement**, sous **Postes refusés** (administrateurs de l'organisation). **Réenregistrer** le fait revenir comme un poste neuf, sans réinstallation, agents 1.19 et plus :
 
 1. Vérifier que le poste est bien le vôtre : son nom et son adresse sont ceux qu'il annonce.
-2. Cliquer sur **Réenregistrer**. L'accord vaut une fois, pendant 15 minutes, même si le secret d'enrôlement est exigé.
-3. Le poste revient sous un **nouvel identifiant**, dans le groupe par défaut : remettre alias, étiquettes et groupe, puis supprimer l'ancienne fiche si elle existe encore.
+2. Cliquer sur **Réenregistrer**. L'accord vaut 15 minutes, même si le secret d'enrôlement est exigé, et prend fin dès que le poste a prouvé son nouveau jeton. S'il est coupé avant, l'accord repart pour 15 minutes : un agent 1.28 peut s'y reprendre à plusieurs fois.
+3. Le poste revient sous un **nouvel identifiant**, dans le groupe par défaut : remettre alias, étiquettes et groupe, puis supprimer les anciennes fiches du même nom, seulement celles **hors ligne** (chaque nouvel essai peut en laisser une).
 
 S'il réapparaît avec la raison « Secret d'enrôlement absent ou faux », cliquer une seconde fois : cela arrive aux postes sans identifiant matériel (certaines machines virtuelles, certains Linux).
 

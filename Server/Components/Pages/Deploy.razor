@@ -108,9 +108,9 @@
     </h4>
     <p class="text-muted mb-3">
         Leur agent tourne, mais il ne peut pas se connecter. « Réenregistrer » le fait revenir à distance comme un
-        poste neuf (nouvel identifiant, groupe par défaut), une seule fois et dans les 15 minutes. N'autoriser que
-        les postes reconnus : le nom et l'adresse viennent du poste. L'ancienne fiche reste : la supprimer une
-        fois le poste revenu.
+        poste neuf (nouvel identifiant, groupe par défaut), dans les 15 minutes. N'autoriser que les postes reconnus :
+        le nom et l'adresse viennent du poste. Les anciennes fiches restent : supprimer celles hors ligne une fois
+        le poste revenu.
     </p>
     <div class="table-responsive mb-3">
         <table class="table table-striped">
@@ -370,7 +370,7 @@
     {
         AgentRefusal.EnrollmentSecret => "Secret d'enrôlement absent ou faux",
         AgentRefusal.WrongToken => "Jeton du poste absent ou différent",
-        _ => "Fiche supprimée : le poste ne reconnaît plus ce serveur",
+        _ => "Jeton inconnu du serveur : fiche supprimée, ou jeton perdu à l'enregistrement",
     };
 
     private async Task RotateEnrollmentSecret()

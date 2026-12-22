@@ -2,6 +2,7 @@ using Remotely.Shared.Dtos;
 using Remotely.Shared.Entities;
 using Remotely.Shared.Utilities;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Remotely.Server.Services;
 
@@ -30,14 +31,18 @@ public interface IRefusedAgentStore
     void Record(DeviceClientDto device, AgentRefusal reason);
     void Remove(string deviceId);
     RefusedAgent[] GetAll(string organizationId);
-    /// <summary>Un seul réenregistrement, dans le quart d'heure. L'accord vaut jusqu'à ce que le jeton du poste soit enregistré.</summary>
+    /// <summary>Accord d'un quart d'heure, qui prend fin dès que le poste a prouvé son nouveau jeton.</summary>
     bool Authorize(string deviceId, string organizationId);
     bool IsAuthorized(string deviceId, string organizationId);
+    /// <summary>Le poste doit recevoir l'ordre de prendre un nouvel ID.</summary>
+    bool ShouldOrderNewId(DeviceClientDto device);
     /// <summary>Le poste va revenir sous un nouvel ID : l'autorisation suit son matériel.</summary>
     void MoveAuthorizationToHardware(DeviceClientDto device);
     bool CanEnroll(DeviceClientDto device);
-    /// <summary>Le jeton du poste est enregistré : l'accord a servi.</summary>
-    void EndAuthorization(Device device);
+    /// <summary>Le poste a prouvé son jeton : l'accord a servi.</summary>
+    void EndAuthorization(DeviceClientDto device);
+    /// <summary>Poste réenregistré, coupé avant d'avoir prouvé son jeton : l'accord repart pour un quart d'heure.</summary>
+    void RenewAuthorization(Device device);
 }
 
 /// <summary>
@@ -52,9 +57,13 @@ public class RefusedAgentStore : IRefusedAgentStore
     private const int MaxAgents = 500;
     private static readonly TimeSpan _authorizationTime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan _keepTime = TimeSpan.FromDays(7);
+    // Juste après l'ordre, l'agent s'annonce parfois encore sous son ancien ID : lui en faire prendre un autre recommencerait tout.
+    private static readonly TimeSpan _orderGracePeriod = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<string, RefusedAgent> _agents = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _authorizations = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Authorization> _authorizations = new(StringComparer.OrdinalIgnoreCase);
+
+    private record Authorization(DateTimeOffset Until, string OrderedId = "", DateTimeOffset OrderedAt = default);
 
     public void Record(DeviceClientDto device, AgentRefusal reason)
     {
@@ -89,40 +98,61 @@ public class RefusedAgentStore : IRefusedAgentStore
         {
             return false;
         }
-        _authorizations[DeviceKey(deviceId, organizationId)] = Time.Now + _authorizationTime;
+        _authorizations[DeviceKey(deviceId, organizationId)] = new(Time.Now + _authorizationTime);
         return true;
     }
 
     public bool IsAuthorized(string deviceId, string organizationId) =>
-        IsValid(DeviceKey(deviceId, organizationId));
+        IsValid(DeviceKey(deviceId, organizationId), out _);
+
+    // Par le matériel aussi : un agent 1.28 perd parfois son nouveau jeton en s'enregistrant (envoi sans réponse, sur une
+    // connexion qu'une autre boucle vient de remplacer). Il reçoit alors un nouvel ordre au lieu d'être refusé pour de bon.
+    public bool ShouldOrderNewId(DeviceClientDto device) =>
+        IsAuthorized(device.ID, device.OrganizationID) ||
+        (!string.IsNullOrWhiteSpace(device.HardwareId) &&
+            IsValid(HardwareKey(device), out var authorization) &&
+            !(authorization.OrderedId == device.ID && Time.Now - authorization.OrderedAt < _orderGracePeriod));
 
     public void MoveAuthorizationToHardware(DeviceClientDto device)
     {
         _authorizations.TryRemove(DeviceKey(device.ID, device.OrganizationID), out _);
         if (!string.IsNullOrWhiteSpace(device.HardwareId))
         {
-            _authorizations[HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName)] = Time.Now + _authorizationTime;
+            _authorizations[HardwareKey(device)] = new(Time.Now + _authorizationTime, device.ID, Time.Now);
         }
         Remove(device.ID);
     }
 
-    // Par le matériel, seulement sans jeton : l'agent s'annonce parfois encore sous son ancien ID juste après l'ordre,
-    // et l'accord doit rester au nouveau.
+    // Par le matériel, seulement sans jeton : le poste revient d'un ordre.
     public bool CanEnroll(DeviceClientDto device) =>
         IsAuthorized(device.ID, device.OrganizationID) ||
         (string.IsNullOrEmpty(device.ServerVerificationToken) &&
             !string.IsNullOrWhiteSpace(device.HardwareId) &&
-            IsValid(HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName)));
+            IsValid(HardwareKey(device), out _));
 
-    public void EndAuthorization(Device device)
+    public void EndAuthorization(DeviceClientDto device)
     {
         _authorizations.TryRemove(DeviceKey(device.ID, device.OrganizationID), out _);
-        _authorizations.TryRemove(HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName), out _);
+        _authorizations.TryRemove(HardwareKey(device), out _);
     }
 
-    private bool IsValid(string key) => _authorizations.TryGetValue(key, out var until) && until > Time.Now;
+    public void RenewAuthorization(Device device)
+    {
+        // Même expiré : la connexion a pu durer des jours. Rien à renouveler si le poste a prouvé son jeton depuis.
+        var key = HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName);
+        if (_authorizations.TryGetValue(key, out var authorization))
+        {
+            _authorizations.TryUpdate(key, authorization with { Until = Time.Now + _authorizationTime }, authorization);
+        }
+    }
+
+    private bool IsValid(string key, [NotNullWhen(true)] out Authorization? authorization) =>
+        _authorizations.TryGetValue(key, out authorization) && authorization.Until > Time.Now;
 
     private static string DeviceKey(string deviceId, string organizationId) => $"id|{organizationId}|{deviceId}";
+
+    private static string HardwareKey(DeviceClientDto device) =>
+        HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName);
 
     private static string HardwareKey(string organizationId, string? hardwareId, string? deviceName) =>
         $"hw|{organizationId}|{hardwareId}|{deviceName}";

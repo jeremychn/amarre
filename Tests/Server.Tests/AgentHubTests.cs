@@ -419,7 +419,13 @@ public class AgentHubTests
         Assert.AreEqual((true, false), await Connect(null));
         Assert.AreEqual((true, false), await Connect(null, "nouveau-jeton"));
 
-        // Accord à usage unique : fini une fois le jeton posé.
+        // Jeton perdu en route (agent 1.28) : le poste repart de zéro tout seul, l'accord tient encore.
+        Assert.AreEqual((false, true), await Connect("jeton-jamais-recu"));
+        dto.ID = Guid.NewGuid().ToString();
+        Assert.AreEqual((true, false), await Connect(null, "jeton-recu"));
+
+        // Accord fini une fois ce jeton prouvé.
+        Assert.AreEqual((true, false), await Connect("jeton-recu"));
         dto.ID = Guid.NewGuid().ToString();
         Assert.AreEqual((false, false), await Connect(null));
     }
