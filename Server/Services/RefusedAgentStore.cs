@@ -1,4 +1,5 @@
 using Remotely.Shared.Dtos;
+using Remotely.Shared.Entities;
 using Remotely.Shared.Utilities;
 using System.Collections.Concurrent;
 
@@ -29,12 +30,14 @@ public interface IRefusedAgentStore
     void Record(DeviceClientDto device, AgentRefusal reason);
     void Remove(string deviceId);
     RefusedAgent[] GetAll(string organizationId);
-    /// <summary>Un seul réenregistrement, dans le quart d'heure.</summary>
+    /// <summary>Un seul réenregistrement, dans le quart d'heure. L'accord vaut jusqu'à ce que le jeton du poste soit enregistré.</summary>
     bool Authorize(string deviceId, string organizationId);
     bool IsAuthorized(string deviceId, string organizationId);
     /// <summary>Le poste va revenir sous un nouvel ID : l'autorisation suit son matériel.</summary>
     void MoveAuthorizationToHardware(DeviceClientDto device);
-    bool TryUseAuthorization(DeviceClientDto device);
+    bool CanEnroll(DeviceClientDto device);
+    /// <summary>Le jeton du poste est enregistré : l'accord a servi.</summary>
+    void EndAuthorization(Device device);
 }
 
 /// <summary>
@@ -91,28 +94,38 @@ public class RefusedAgentStore : IRefusedAgentStore
     }
 
     public bool IsAuthorized(string deviceId, string organizationId) =>
-        _authorizations.TryGetValue(DeviceKey(deviceId, organizationId), out var until) && until > Time.Now;
+        IsValid(DeviceKey(deviceId, organizationId));
 
     public void MoveAuthorizationToHardware(DeviceClientDto device)
     {
         _authorizations.TryRemove(DeviceKey(device.ID, device.OrganizationID), out _);
         if (!string.IsNullOrWhiteSpace(device.HardwareId))
         {
-            _authorizations[HardwareKey(device)] = Time.Now + _authorizationTime;
+            _authorizations[HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName)] = Time.Now + _authorizationTime;
         }
         Remove(device.ID);
     }
 
-    public bool TryUseAuthorization(DeviceClientDto device) =>
-        TryUse(DeviceKey(device.ID, device.OrganizationID)) ||
-        (!string.IsNullOrWhiteSpace(device.HardwareId) && TryUse(HardwareKey(device)));
+    // Par le matériel, seulement sans jeton : l'agent s'annonce parfois encore sous son ancien ID juste après l'ordre,
+    // et l'accord doit rester au nouveau.
+    public bool CanEnroll(DeviceClientDto device) =>
+        IsAuthorized(device.ID, device.OrganizationID) ||
+        (string.IsNullOrEmpty(device.ServerVerificationToken) &&
+            !string.IsNullOrWhiteSpace(device.HardwareId) &&
+            IsValid(HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName)));
 
-    private bool TryUse(string key) => _authorizations.TryRemove(key, out var until) && until > Time.Now;
+    public void EndAuthorization(Device device)
+    {
+        _authorizations.TryRemove(DeviceKey(device.ID, device.OrganizationID), out _);
+        _authorizations.TryRemove(HardwareKey(device.OrganizationID, device.HardwareId, device.DeviceName), out _);
+    }
+
+    private bool IsValid(string key) => _authorizations.TryGetValue(key, out var until) && until > Time.Now;
 
     private static string DeviceKey(string deviceId, string organizationId) => $"id|{organizationId}|{deviceId}";
 
-    private static string HardwareKey(DeviceClientDto device) =>
-        $"hw|{device.OrganizationID}|{device.HardwareId}|{device.DeviceName}";
+    private static string HardwareKey(string organizationId, string? hardwareId, string? deviceName) =>
+        $"hw|{organizationId}|{hardwareId}|{deviceName}";
 
     private static string Truncate(string? value) => value is { Length: > 100 } ? value[..100] : value ?? string.Empty;
 }

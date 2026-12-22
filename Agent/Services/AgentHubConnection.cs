@@ -52,6 +52,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
     private Timer? _heartbeatTimer;
     private HubConnection? _hubConnection;
     private bool _isServerVerified;
+    private int _isConnecting;
 
     public AgentHubConnection(
         IConfigService configService,
@@ -105,7 +106,26 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         }
     }
 
+    // Une seule boucle à la fois : un poste refusé dont la connexion tombe et revient en lancerait une de plus
+    // à chaque coupure, et finirait par appeler le serveur toutes les secondes.
     public async Task Connect()
+    {
+        if (Interlocked.Exchange(ref _isConnecting, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            await ConnectUntilRegistered();
+        }
+        finally
+        {
+            Volatile.Write(ref _isConnecting, 0);
+        }
+    }
+
+    private async Task ConnectUntilRegistered()
     {
         using var throttle = new SemaphoreSlim(1, 1);
 
@@ -651,7 +671,8 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
 
     private async Task HubConnection_Reconnected(string? arg)
     {
-        if (_connectionInfo is null || _hubConnection is null)
+        // Pendant Connect(), c'est sa boucle qui enregistre le poste.
+        if (_connectionInfo is null || _hubConnection is null || Volatile.Read(ref _isConnecting) == 1)
         {
             return;
         }

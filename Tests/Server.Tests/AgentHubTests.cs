@@ -301,7 +301,7 @@ public class AgentHubTests
         Assert.IsTrue(await hub.DeviceCameOnline(dto));
 
         hub.SetServerVerificationToken("premier");
-        hub.SetServerVerificationToken("imposteur");
+        Assert.ThrowsExactly<HubException>(() => hub.SetServerVerificationToken("imposteur"));
 
         Assert.AreEqual("premier", (await _dataService.GetDevice(device.ID)).Value?.ServerVerificationToken);
     }
@@ -338,7 +338,7 @@ public class AgentHubTests
         dto.ServerVerificationToken = "";
         Assert.IsFalse(await hub.DeviceCameOnline(dto));
 
-        hub.SetServerVerificationToken("imposteur");
+        Assert.ThrowsExactly<HubException>(() => hub.SetServerVerificationToken("imposteur"));
         Assert.AreEqual("ancien-jeton", (await _dataService.GetDevice(device.ID)).Value?.ServerVerificationToken);
 
         // Le vrai poste, à jour, passe avec sa preuve.
@@ -386,11 +386,15 @@ public class AgentHubTests
         dto.EnrollmentSecret = "";
         _dataService.RemoveDevices([dto.ID]);
 
-        async Task<(bool Accepted, bool NewIdOrdered)> Connect(string? token)
+        async Task<(bool Accepted, bool NewIdOrdered)> Connect(string? token, string? newToken = null)
         {
             var hub = CreateHub(new AgentHubSessionCache(), out var caller);
             dto.ServerVerificationToken = token is null ? "" : AgentTokenProof.FromAgent(token, hub.GetAgentChallenge());
             var accepted = await hub.DeviceCameOnline(dto);
+            if (newToken is not null)
+            {
+                hub.SetServerVerificationToken(newToken);
+            }
             return (accepted, caller.Invocations.Any(x => x.Method.Name == nameof(IAgentHubClient.DeviceIdConflict)));
         }
 
@@ -403,15 +407,19 @@ public class AgentHubTests
 
         Assert.IsTrue(_refusedAgents.Authorize(dto.ID, _testData.Org1Id));
         Assert.AreEqual((false, true), await Connect("jeton-perdu"));
+        // L'agent s'annonce parfois deux fois de suite : l'ancien ID ne doit pas consommer l'accord.
+        Assert.AreEqual((false, false), await Connect("jeton-perdu"));
 
         // L'agent a tiré un nouvel ID et oublié son jeton. Un autre matériel ne profite pas de l'accord.
         dto.ID = Guid.NewGuid().ToString();
         dto.HardwareId = "UUID-2";
         Assert.AreEqual((false, false), await Connect(null));
         dto.HardwareId = "UUID-1";
+        // Coupé avant d'avoir posé son jeton : il peut recommencer.
         Assert.AreEqual((true, false), await Connect(null));
+        Assert.AreEqual((true, false), await Connect(null, "nouveau-jeton"));
 
-        // Accord à usage unique.
+        // Accord à usage unique : fini une fois le jeton posé.
         dto.ID = Guid.NewGuid().ToString();
         Assert.AreEqual((false, false), await Connect(null));
     }

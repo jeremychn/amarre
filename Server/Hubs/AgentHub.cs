@@ -307,7 +307,7 @@ public class AgentHub : Hub<IAgentHubClient>
         }
 
         if (await _dataService.ValidateEnrollmentSecret(device.OrganizationID, device.EnrollmentSecret) ||
-            _refusedAgents.TryUseAuthorization(device))
+            _refusedAgents.CanEnroll(device))
         {
             return true;
         }
@@ -639,13 +639,15 @@ public class AgentHub : Hub<IAgentHubClient>
     public void SetServerVerificationToken(string verificationToken)
     {
         // Un jeton déjà posé ne se remplace pas : sinon un imposteur coupe le vrai poste.
+        // Refus visible par l'agent : sinon il garderait un jeton que le serveur n'a pas, et refuserait ce serveur pour de bon.
         if (Device is null || !string.IsNullOrEmpty(Device.ServerVerificationToken))
         {
-            return;
+            throw new HubException("Poste non enregistré sur cette connexion, ou jeton déjà posé.");
         }
         // En base d'abord : si l'écriture échoue, l'agent le voit et recommence.
         _dataService.SetServerVerificationToken(Device.ID, verificationToken);
         Device.ServerVerificationToken = verificationToken;
+        _refusedAgents.EndAuthorization(Device);
     }
 
     public Task TransferCompleted(string transferId, string requesterId)
