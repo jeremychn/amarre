@@ -10,6 +10,7 @@ using Moq;
 using Remotely.Shared.Extensions;
 using Remotely.Shared.Helpers;
 using Remotely.Shared.Interfaces;
+using Remotely.Shared.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -420,6 +421,9 @@ public class AgentHubTests
         Assert.AreEqual((true, false), await Connect(null, "nouveau-jeton"));
 
         // Jeton perdu en route (agent 1.28) : le poste repart de zéro tout seul, l'accord tient encore.
+        // Pas juste après l'ordre : ses boucles se croisent encore, un second ordre recommencerait tout.
+        Assert.AreEqual((false, false), await Connect("jeton-jamais-recu"));
+        Time.Adjust(TimeSpan.FromSeconds(11));
         Assert.AreEqual((false, true), await Connect("jeton-jamais-recu"));
         dto.ID = Guid.NewGuid().ToString();
         Assert.AreEqual((true, false), await Connect(null, "jeton-recu"));

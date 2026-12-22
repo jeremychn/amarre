@@ -57,13 +57,14 @@ public class RefusedAgentStore : IRefusedAgentStore
     private const int MaxAgents = 500;
     private static readonly TimeSpan _authorizationTime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan _keepTime = TimeSpan.FromDays(7);
-    // Juste après l'ordre, l'agent s'annonce parfois encore sous son ancien ID : lui en faire prendre un autre recommencerait tout.
+    // Juste après l'ordre, les boucles d'un agent 1.28 se croisent (ancien ID, preuve sur le défi d'une autre) : le laisser
+    // finir, un second ordre recommencerait tout.
     private static readonly TimeSpan _orderGracePeriod = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<string, RefusedAgent> _agents = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Authorization> _authorizations = new(StringComparer.OrdinalIgnoreCase);
 
-    private record Authorization(DateTimeOffset Until, string OrderedId = "", DateTimeOffset OrderedAt = default);
+    private record Authorization(DateTimeOffset Until, DateTimeOffset OrderedAt = default);
 
     public void Record(DeviceClientDto device, AgentRefusal reason)
     {
@@ -111,14 +112,14 @@ public class RefusedAgentStore : IRefusedAgentStore
         IsAuthorized(device.ID, device.OrganizationID) ||
         (!string.IsNullOrWhiteSpace(device.HardwareId) &&
             IsValid(HardwareKey(device), out var authorization) &&
-            !(authorization.OrderedId == device.ID && Time.Now - authorization.OrderedAt < _orderGracePeriod));
+            Time.Now - authorization.OrderedAt > _orderGracePeriod);
 
     public void MoveAuthorizationToHardware(DeviceClientDto device)
     {
         _authorizations.TryRemove(DeviceKey(device.ID, device.OrganizationID), out _);
         if (!string.IsNullOrWhiteSpace(device.HardwareId))
         {
-            _authorizations[HardwareKey(device)] = new(Time.Now + _authorizationTime, device.ID, Time.Now);
+            _authorizations[HardwareKey(device)] = new(Time.Now + _authorizationTime, Time.Now);
         }
         Remove(device.ID);
     }
