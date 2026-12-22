@@ -24,6 +24,10 @@ public static class DeviceUptime
 
     public static bool IsLong(Device device, DateTimeOffset now) => Get(device, now) >= Long;
 
+    /// <summary>Poste hors ligne, sans nouvelles depuis 30 jours ou plus.</summary>
+    public static bool IsSilent(Device device, DateTimeOffset now) =>
+        !device.IsOnline && now - device.LastOnline >= VeryLong;
+
     public static string Format(TimeSpan? uptime) => uptime switch
     {
         null => "—",

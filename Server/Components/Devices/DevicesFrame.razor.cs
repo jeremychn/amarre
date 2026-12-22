@@ -39,7 +39,7 @@ public partial class DevicesFrame : AuthComponentBase
     private QuickFilter _quickFilter;
     private string _bulkGroupId = string.Empty;
 
-    private enum QuickFilter { None, Online, Outdated, Offline, DiskFull, LongUptime }
+    private enum QuickFilter { None, Online, Outdated, Offline, DiskFull, LongUptime, Silent }
 
     [Inject]
     private ISelectedCardsStore CardStore { get; init; } = null!;
@@ -177,6 +177,7 @@ public partial class DevicesFrame : AuthComponentBase
                 QuickFilter.Offline => !device.IsOnline,
                 QuickFilter.DiskFull => IsDiskFull(device),
                 QuickFilter.LongUptime => IsLongUptime(device),
+                QuickFilter.Silent => DeviceUptime.IsSilent(device, Time.Now),
                 _ => device.IsOnline || !_hideOfflineDevices
             };
 

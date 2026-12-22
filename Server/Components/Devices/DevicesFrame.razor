@@ -105,6 +105,10 @@
                 title="Postes en ligne qui n'ont pas redémarré depuis 7 jours ou plus">
             <span class="dot"></span> Allumé ≥ 7 j <strong>@_allDevices.Count(IsLongUptime)</strong>
         </button>
+        <button class="counter counter-offline @CounterClass(QuickFilter.Silent)" @onclick="() => ToggleQuickFilter(QuickFilter.Silent)" @onclick:stopPropagation
+                title="Postes sans nouvelles depuis 30 jours ou plus. Avant de supprimer une fiche : un agent encore installé ne pourra plus se reconnecter.">
+            <span class="dot"></span> Silencieux ≥ 30 j <strong>@_allDevices.Count(x => DeviceUptime.IsSilent(x, Time.Now))</strong>
+        </button>
     </div>
 
     <div id="deviceListDiv">

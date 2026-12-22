@@ -108,6 +108,20 @@ builder.Services.AddAuthentication(options =>
 })
     .AddIdentityCookies();
 
+// Connexion valable 12 heures sans activité, 7 jours avec « Se souvenir de moi » (14 jours dans les deux cas par défaut).
+services.ConfigureApplicationCookie(options =>
+{
+    options.ExpireTimeSpan = TimeSpan.FromHours(12);
+    options.Events.OnSigningIn = context =>
+    {
+        if (context.Properties.IsPersistent)
+        {
+            context.Properties.ExpiresUtc = context.Properties.IssuedUtc?.AddDays(7);
+        }
+        return Task.CompletedTask;
+    };
+});
+
 services.AddIdentityCore<RemotelyUser>(options =>
 {
     options.Stores.MaxLengthForKeys = 128;

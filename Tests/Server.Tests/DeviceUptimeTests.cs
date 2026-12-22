@@ -13,6 +13,16 @@ public class DeviceUptimeTests
     private static readonly DateTimeOffset Now = new(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
 
     [TestMethod]
+    [DataRow(false, 30, true)]
+    [DataRow(false, 29, false)]
+    [DataRow(true, 40, false)]
+    public void IsSilent_HorsLigneDepuis30Jours(bool online, int days, bool expected)
+    {
+        var device = new Device { IsOnline = online, LastOnline = Now.AddDays(-days) };
+        Assert.AreEqual(expected, DeviceUptime.IsSilent(device, Now));
+    }
+
+    [TestMethod]
     [DataRow(0.5, "30 min", false)]
     [DataRow(5.0, "5 h", false)]
     [DataRow(24.0 * 7, "7 j", true)]
