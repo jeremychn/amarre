@@ -144,8 +144,8 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         _logger.LogInformation("Command executed by {username}.  Shell: {shell}.  Command: {command}.  Devices: {deviceIds}",
               User.UserName,
               shell,
-              command,
-              string.Join(", ", deviceIDs));
+              command.Replace("\r", "").Replace("\n", " "),
+              string.Join(", ", deviceIDs).Replace("\r", "").Replace("\n", " "));
 
         // Un jeton par poste : il ne sert qu'à envoyer le résultat de cette commande.
         foreach (var (deviceId, connectionId) in GetActiveDevicesForUserOrg(deviceIDs))
@@ -562,7 +562,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
             "Devices removed by {userName}.  Uninstall requested: {uninstall}.  Devices: {deviceIds}",
             User?.UserName,
             uninstall,
-            string.Join(", ", deviceIds));
+            string.Join(", ", deviceIds).Replace("\r", "").Replace("\n", " "));
         foreach (var deviceId in deviceIds)
         {
             Audit(uninstall ? "Désinstallation" : "Suppression de la fiche", deviceId);

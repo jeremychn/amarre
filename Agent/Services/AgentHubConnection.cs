@@ -267,8 +267,8 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
                 _logger.LogWarning(
                     "Command attempted before server was verified.  Shell: {shell}.  Command: {command}.  Sender: {senderUsername}",
                     shell,
-                    command,
-                    senderUsername);
+                    command.Replace("\r", "").Replace("\n", " "),
+                    senderUsername.Replace("\r", "").Replace("\n", " "));
                 return Task.CompletedTask;
             }
 

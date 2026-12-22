@@ -60,7 +60,7 @@ public class AuditLog : IAuditLog
         catch (Exception ex)
         {
             // Disque plein ou dossier en lecture seule : l'action demandée continue, la trace reste dans le journal du serveur.
-            _logger.LogError(ex, "Audit entry not written.  User: {userName}.  Action: {action}.  Device: {deviceId}.", userName, action, deviceId);
+            _logger.LogError(ex, "Audit entry not written.  User: {userName}.  Action: {action}.  Device: {deviceId}.", userName?.Replace("\r", "").Replace("\n", " "), action, deviceId?.Replace("\r", "").Replace("\n", " "));
         }
     }
 

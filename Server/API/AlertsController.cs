@@ -40,7 +40,7 @@ public class AlertsController : ControllerBase
         // Ni en-têtes ni corps de la requête à envoyer : ils portent souvent une clé d'API.
         _logger.LogInformation(
             "Alert created.  Device ID: {deviceId}.  Alert: {shouldAlert}.  Email: {shouldEmail}.  API request: {shouldSendApiRequest}.",
-            alertOptions.AlertDeviceID,
+            alertOptions.AlertDeviceID.Replace("\r", "").Replace("\n", " "),
             alertOptions.ShouldAlert,
             alertOptions.ShouldEmail,
             alertOptions.ShouldSendApiRequest);
