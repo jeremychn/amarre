@@ -25,18 +25,21 @@ public class ScriptingController : ControllerBase
     private readonly IExpiringTokenService _expiringTokenService;
 
     private readonly UserManager<RemotelyUser> _userManager;
+    private readonly IAuditLog _auditLog;
 
     public ScriptingController(UserManager<RemotelyUser> userManager,
         IDataService dataService,
         IAgentHubSessionCache serviceSessionCache,
         IExpiringTokenService expiringTokenService,
-        IHubContext<AgentHub, IAgentHubClient> agentHub)
+        IHubContext<AgentHub, IAgentHubClient> agentHub,
+        IAuditLog auditLog)
     {
         _dataService = dataService;
         _serviceSessionCache = serviceSessionCache;
         _expiringTokenService = expiringTokenService;
         _userManager = userManager;
         _agentHubContext = agentHub;
+        _auditLog = auditLog;
     }
 
     [ServiceFilter(typeof(ApiAuthorizationFilter))]
@@ -102,6 +105,7 @@ public class ScriptingController : ControllerBase
             requestID, 
             command,
             User?.Identity?.Name ?? "API Key");
+        _auditLog.Write(orgId, User?.Identity?.Name ?? "Clé d'API", "Commande", device.ID, device.DeviceName, $"{shell}");
 
         var success = await WaitHelper.WaitForAsync(() => AgentHub.ApiScriptResults.TryGetValue(requestID, out _), TimeSpan.FromSeconds(30));
         if (!success)

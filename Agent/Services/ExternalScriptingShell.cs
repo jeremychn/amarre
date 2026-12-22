@@ -28,10 +28,7 @@ public class ExternalScriptingShell : IExternalScriptingShell
     private string _errorOut = string.Empty;
     private string _lastInputID = string.Empty;
     private string _lineEnding = Environment.NewLine;
-    private System.Timers.Timer _processIdleTimeout = new(TimeSpan.FromMinutes(10))
-    {
-        AutoReset = false
-    };
+    private System.Timers.Timer? _processIdleTimeout;
 
     private string? _senderConnectionId;
     private ScriptingShell _shell;
@@ -45,6 +42,8 @@ public class ExternalScriptingShell : IExternalScriptingShell
     }
 
     public bool IsDisposed => _disposedValue;
+
+    internal TimeSpan IdleTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
     public Process? ShellProcess { get; private set; }
 
@@ -86,7 +85,7 @@ public class ExternalScriptingShell : IExternalScriptingShell
         ShellProcess.BeginErrorReadLine();
         ShellProcess.BeginOutputReadLine();
 
-        _processIdleTimeout = new System.Timers.Timer(TimeSpan.FromMinutes(10))
+        _processIdleTimeout = new System.Timers.Timer(IdleTimeout)
         {
             AutoReset = false
         };
@@ -114,8 +113,8 @@ public class ExternalScriptingShell : IExternalScriptingShell
                 throw new InvalidOperationException("Shell process is not running.");
             }
 
-            _processIdleTimeout.Stop();
-            _processIdleTimeout.Start();
+            // Arrêté pendant la commande, relancé à la fin : sinon il tuait tout script de plus de 10 minutes.
+            _processIdleTimeout?.Stop();
             _outputDone.Reset();
 
             _standardOut = "";
@@ -160,6 +159,10 @@ public class ExternalScriptingShell : IExternalScriptingShell
         }
         finally
         {
+            if (!_disposedValue)
+            {
+                _processIdleTimeout?.Start();
+            }
             _writeLock.Release();
         }
 
@@ -172,6 +175,7 @@ public class ExternalScriptingShell : IExternalScriptingShell
         {
             if (disposing)
             {
+                _processIdleTimeout?.Dispose();
                 try
                 {
                     if (ShellProcess?.HasExited == false)
@@ -221,8 +225,7 @@ public class ExternalScriptingShell : IExternalScriptingShell
                 "Les commandes interactives ne sont pas prises en charge."})
                 .Concat(_errorOut.Split(Environment.NewLine))
                 .ToArray(),
-            HadErrors = !string.IsNullOrWhiteSpace(_errorOut) ||
-                (ShellProcess?.HasExited == true && ShellProcess.ExitCode != 0)
+            HadErrors = true
         };
         Dispose();
         return partialResult;

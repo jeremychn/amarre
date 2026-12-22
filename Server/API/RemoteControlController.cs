@@ -82,6 +82,9 @@ public class RemoteControlController : ControllerBase
         var sessionId = Guid.NewGuid();
         var accessKey = RandomGenerator.GenerateAccessKey();
 
+        // Mêmes réglages que la prise en main depuis la console (CircuitConnection.RemoteControl).
+        var settings = await _dataService.GetSettings();
+
         // Clé rangée dans la session (voir DesktopHub.ReceiveUnattendedSessionInfo).
         var session = new RemoteControlSession()
         {
@@ -90,7 +93,9 @@ public class RemoteControlController : ControllerBase
             UserConnectionId = HttpContext.Connection.Id,
             AgentConnectionId = serviceConnectionId,
             DeviceId = deviceID,
-            OrganizationId = orgId
+            OrganizationId = orgId,
+            RequireConsent = settings.EnforceAttendedAccess,
+            NotifyUserOnStart = settings.RemoteControlNotifyUser
         };
 
         _remoteControlSessionCache.AddOrUpdate($"{sessionId}", session, (k, v) =>

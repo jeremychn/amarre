@@ -2,6 +2,7 @@ using Remotely.Server.Enums;
 using Remotely.Server.Models;
 using Remotely.Server.Services;
 using Remotely.Shared.Enums;
+using Remotely.Shared.Helpers;
 using Remotely.Shared.Interfaces;
 using Microsoft.AspNetCore.SignalR;
 using System.Security.Cryptography;
@@ -166,14 +167,20 @@ public class DesktopHub : Hub<IDesktopHubClient>
             SessionInfo.Mode == RemoteControlMode.Unattended &&
             !SessionInfo.StreamerState.HasFlag(StreamerState.DisconnectExpected))
         {
-            // Don't restart if consent wasn't granted on the first request.
-            if (ViewerList.Count > 0 && SessionInfo.RequireConsent)
+            // Don't restart if consent wasn't granted on the first request (RequireConsent est remis à faux par l'accord).
+            if (ViewerList.Count > 0 && !SessionInfo.RequireConsent)
             {
-                await RestartScreenCaster();
+                // Relancé tout de suite, mais une fois par 10 s : au-delà, RemoteControlSessionReconnector prend la suite.
+                SessionInfo.StreamerState = StreamerState.Reconnecting;
+                await RateLimiter.Throttle(
+                    RestartScreenCaster,
+                    TimeSpan.FromSeconds(10),
+                    key: $"{SessionInfo.UnattendedSessionId}");
             }
             else
             {
                 _ = _sessionCache.TryRemove($"{SessionInfo.UnattendedSessionId}", out _);
+                await _viewerHub.Clients.Clients(ViewerList).ScreenCasterDisconnected();
             }
         }
 
@@ -314,7 +321,6 @@ public class DesktopHub : Hub<IDesktopHubClient>
 
     private async Task RestartScreenCaster()
     {
-        SessionInfo.StreamerState = StreamerState.Reconnecting;
         await _viewerHub.Clients.Clients(ViewerList).Reconnecting();
 
         if (!_agentCache.TryGetConnectionId(SessionInfo.DeviceId, out var agentConnectionId))

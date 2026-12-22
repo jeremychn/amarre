@@ -30,7 +30,7 @@ Ce guide couvre tout le cycle : installation du serveur, déploiement des agents
 - Viewer : mode de qualité d'image (Auto / Performance / Qualité), schéma et miniatures des écrans en multi-écran.
 - Bouton « Mettre à jour l'agent » sur chaque appareil, page **Sauvegarde** (export/restauration JSON).
 - **Actions groupées** sur l'accueil : cocher des postes (ou **Tout sélectionner**) fait apparaître une barre pour les réveiller (Wake-on-LAN, postes hors ligne), mettre à jour leur agent (postes en ligne), les changer de groupe, désinstaller leur agent ou les supprimer. Les deux dernières demandent confirmation. Chaque action ne touche que les postes auxquels l'utilisateur a droit.
-  - **Supprimer** efface la fiche et le jeton du poste. Un agent encore installé **ne peut plus se reconnecter** (il garde un jeton que le serveur n'a plus) : sur le poste, effacer `ServerVerificationToken` dans `ConnectionInfo.json` et redémarrer le service, ou désinstaller puis réinstaller l'agent. À réserver aux postes dont l'agent est déjà retiré.
+  - **Supprimer** efface la fiche et le jeton du poste. Un agent encore installé **ne peut plus se reconnecter** (il garde un jeton que le serveur n'a plus) : le récupérer depuis la page Déploiement, **Postes refusés** ([§11](#11-dépannage)). À réserver aux postes dont l'agent est déjà retiré.
   - **Désinstaller l'agent** l'enlève du poste, puis supprime la fiche. Un poste hors ligne ne reçoit pas l'ordre : son agent reste installé et ne peut plus se reconnecter (même cas que **Supprimer**).
 - **Groupe d'appareils par défaut « Tous »** dans chaque organisation, créé avec elle (et par la migration pour les organisations existantes). Il est reconnu par un indicateur en base, pas par son nom.
   - Y entrent : les postes enregistrés sans groupe (installation de l'agent, `POST api/Devices` sans groupe ou avec un groupe inconnu) et les utilisateurs non administrateurs (création, invitation, administrateur rétrogradé). Les non-admins voient donc ces postes et reçoivent leurs alertes.
@@ -168,6 +168,8 @@ On peut aussi créer le conteneur depuis Portainer avec les mêmes volumes et va
 Publier `http://<serveur>:5000` en HTTPS. Le proxy doit transmettre `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-For` et les **WebSockets** (SignalR).
 
 Le serveur n'accepte ces en-têtes que depuis loopback et la passerelle Docker (`DockerGatewayIp`). Si le proxy est sur une autre machine, ajouter son IP dans `KnownProxies` (page Server Config). En dernier recours : `Force Client HTTPS`.
+
+> Avec `DockerGatewayIp`, le port 5000 ne doit être joignable que par le proxy : une requête directe peut arriver par la passerelle Docker et annoncer l'adresse de son choix. Proxy sur la même machine : écrire `127.0.0.1:5000:5000` dans `ports`. Proxy ailleurs : filtrer le port 5000 au pare-feu.
 
 ## 4. Premier démarrage
 
@@ -519,8 +521,8 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | `maj-agents.sh` : « Release introuvable » | Tag mal saisi (`v1.15`, pas `1.15`) |
 | `maj-agents.sh` : « Aucune release avec Content.zip » | Lancer la workflow à la main (Actions → Release → Run workflow) |
 | `@`, `#`, `{` ou pavé numérique sans effet ou faux sur le poste distant | Serveur antérieur à v1.6, ou ancien JS en cache (Ctrl+F5) |
-| Poste qui ne revient plus, journal serveur « Jeton d'agent absent ou faux » | Un poste déjà enrôlé (jeton en base) doit présenter une preuve de son jeton, quelle que soit la version de l'agent : les agents antérieurs à la 1.19 (sans jeton, ou jeton en clair) sont refusés : installer un agent à jour. Agent réinstallé (jeton perdu) : supprimer l'appareil dans l'interface, il revient au prochain démarrage du service. Agent qui a gardé un jeton (mis à jour avant la v1.21) : ne pas supprimer ni désinstaller, la suppression le bloque définitivement ; effacer `ServerVerificationToken` dans son `ConnectionInfo.json` et redémarrer le service |
-| Poste qui ne revient plus, journal de l'agent « Le serveur ne connaît pas le jeton de ce poste » (journal serveur « inconnu du serveur mais déjà enrôlé ») | Depuis v1.19, l'agent vérifie le serveur sans lui envoyer son jeton. Appareil supprimé dans l'interface alors que l'agent tournait encore : désinstaller puis réinstaller l'agent (une simple réinstallation garde le jeton), ou effacer `ServerVerificationToken` dans `ConnectionInfo.json` et redémarrer le service. Sans suppression récente : le poste parle peut-être à un autre serveur que le vôtre |
+| Poste qui ne revient plus, journal serveur « Jeton d'agent absent ou faux » | Le jeton du poste et celui du serveur diffèrent (agent réinstallé, base restaurée, agent antérieur à la 1.19). **À distance** : page Déploiement, **Postes refusés**, bouton **Réenregistrer** (voir [ci-dessous](#récupérer-un-poste-refusé-sans-y-aller)). Ne pas supprimer l'appareil avant |
+| Poste qui ne revient plus, journal de l'agent « Le serveur ne connaît pas le jeton de ce poste » (journal serveur « inconnu du serveur mais déjà enrôlé », ou « secret d'enrôlement absent ou faux » si le secret est exigé) | Sa fiche a été supprimée alors que l'agent tournait encore. **À distance** : page Déploiement, **Postes refusés**, bouton **Réenregistrer** (voir [ci-dessous](#récupérer-un-poste-refusé-sans-y-aller)). Sans suppression récente : le poste parle peut-être à un autre serveur que le vôtre |
 | Tout le monde déconnecté après redémarrage | Volume `keys` absent |
 | Prise en main sans surveillance coupée par un redémarrage du serveur, journal serveur « unattended session unknown to the server » | Normal : le serveur n'accepte qu'une session qu'il a créée (clé d'accès rangée à la création), et il les oublie en redémarrant. Relancer la prise en main depuis la console (ou `GET api/RemoteControl`) |
 | Mauvaise URL ou http dans les installeurs | En-têtes `X-Forwarded-*`, `KnownProxies`, `DockerGatewayIp`, ou `Force Client HTTPS` |
@@ -538,10 +540,34 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | Prise en main sans surveillance : « Envoi de fichiers indisponible » dans la fenêtre de transfert | Voulu depuis v1.26 : le client tourne en SYSTEM, il n'ouvre plus de sélecteur de fichiers à l'utilisateur. Amarre n'a pas d'explorateur de fichiers distant : le technicien récupère les fichiers par le terminal ou un script, ou passe par une prise en main assistée (client lancé par l'utilisateur, envoi possible) |
 | Fichiers `Server/wwwroot/lib/*.js` modifiés après un build | Régénérés par libman au build : `git checkout -- Server/wwwroot/lib` |
 
+### Récupérer un poste refusé sans y aller
+
+Depuis la v1.29, un agent qui tourne mais que le serveur refuse apparaît dans la page **Déploiement**, sous **Postes refusés** (administrateurs de l'organisation). **Réenregistrer** le fait revenir comme un poste neuf, sans réinstallation, agents 1.19 et plus :
+
+1. Vérifier que le poste est bien le vôtre : son nom et son adresse sont ceux qu'il annonce.
+2. Cliquer sur **Réenregistrer**. L'accord vaut une fois, pendant 15 minutes, même si le secret d'enrôlement est exigé.
+3. Le poste revient sous un **nouvel identifiant**, dans le groupe par défaut : remettre alias, étiquettes et groupe, puis supprimer l'ancienne fiche si elle existe encore.
+
+S'il réapparaît avec la raison « Secret d'enrôlement absent ou faux », cliquer une seconde fois : cela arrive aux postes sans identifiant matériel (certaines machines virtuelles, certains Linux).
+
+Sur le poste, si la page ne suffit pas (PowerShell administrateur, une minute au téléphone) ; le secret se copie depuis la page Déploiement :
+
+```powershell
+$f = "$env:ProgramFiles\Remotely\ConnectionInfo.json"
+Stop-Service Remotely_Service
+$c = Get-Content $f -Raw | ConvertFrom-Json
+$c.DeviceID = [guid]::NewGuid().ToString()
+$c.ServerVerificationToken = $null
+$c | Add-Member EnrollmentSecret (Read-Host "Secret d'enrôlement") -Force
+[IO.File]::WriteAllText($f, ($c | ConvertTo-Json))
+Start-Service Remotely_Service
+```
+
 **Logs**
 
 - Postes Windows : `%ProgramData%\Remotely\Logs\Remotely_Agent` et `Remotely_Desktop`
 - Serveur : `$DATA/logs` et `docker logs remotely`
+- Audit : `$DATA/audit`, un CSV par mois, conservé un an. Prises en main, commandes (sans leur texte), scripts, fichiers, suppressions et réenregistrements : qui, quand, sur quel poste. Page **Journaux serveur**, **Télécharger le journal d'audit** (administrateurs du serveur) ; **Supprimer les journaux** n'y touche pas
 - Tracer toutes les requêtes HTTP (proxy, SignalR) : `UseHttpLogging` dans Server Config, puis redémarrer le conteneur.
 
 ## 12. Référence : configuration
@@ -553,7 +579,7 @@ Base de données, chaînes de connexion et port : variables d'environnement du c
 | `Require2FA` | 2FA obligatoire |
 | `RequireEnrollmentSecret` | Un poste inconnu doit présenter le secret d'enrôlement de son organisation (page Déploiement) pour s'enrôler. Désactivé par défaut ; à activer après avoir recoupé installeurs et déploiements (voir [§6.1](#61-secret-denrôlement-facultatif-recommandé)). Les postes déjà enrôlés ne sont pas concernés |
 | `DataRetentionInDays` | Conservation des logs et données, 90 jours par défaut (-1 = illimité, déconseillé) |
-| `EnforceAttendedAccess` | L'utilisateur doit accepter chaque prise en main |
+| `EnforceAttendedAccess` | L'utilisateur doit accepter chaque prise en main de l'écran. Terminal, scripts et fichiers ne demandent rien. Exception : sur un Windows Server, la console est acceptée d'office |
 | `RemoteControlNotifyUser` | Notification au début d'une session sans surveillance |
 | `RemoteControlRequiresAuthentication` | Le viewer exige d'être connecté |
 | `EnableRemoteControlRecording` | Enregistre les sessions dans `/app/AppData/recordings` |

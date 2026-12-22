@@ -17,18 +17,18 @@ export const ViewerApp = {
     ViewerHubConnection: new ViewerHubConnection(),
     DtoMessageHandler: new DtoMessageHandler(),
     SessionRecorder: new SessionRecorder(),
-    SessionId: queryString["sessionId"] ? decodeURIComponent(queryString["sessionId"]) : "",
-    AccessKey: queryString["accessKey"] ? decodeURIComponent(queryString["accessKey"]) : "",
-    RequesterName: queryString["requesterName"] ? decodeURIComponent(queryString["requesterName"]) : "",
+    SessionId: queryString["sessionId"] ?? "",
+    AccessKey: queryString["accessKey"] ?? "",
+    RequesterName: queryString["requesterName"] ?? "",
     ViewOnlyMode: queryString["viewonly"] ?
-        decodeURIComponent(queryString["viewonly"]).toLowerCase() == "true" :
+        queryString["viewonly"].toLowerCase() == "true" :
         false,
     Mode: RemoteControlMode.Unknown,
     Settings: GetSettings(),
 
     Init: () => {
         ViewerApp.Mode = queryString["mode"] ?
-            RemoteControlMode[decodeURIComponent(queryString["mode"])] :
+            RemoteControlMode[queryString["mode"]] :
             RemoteControlMode.Attended;
 
         if (ViewerApp.ViewOnlyMode) {

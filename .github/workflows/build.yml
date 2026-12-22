@@ -35,6 +35,7 @@ jobs:
         run: |
           dotnet test Tests/Server.Tests/Server.Tests.csproj -c Release -warnaserror -p:TypeScriptCompileBlocked=true
           dotnet test Tests/Shared.Tests/Shared.Tests.csproj -c Release -warnaserror
+          dotnet test Tests/Agent.Tests/Agent.Tests.csproj -c Release -warnaserror
 
       # Démarre vraiment le serveur (migration SQLite comprise) puis crée un compte et se connecte.
       - name: Démarrage du serveur et connexion

@@ -30,7 +30,6 @@ public interface ICircuitConnection
 
     Task GetRemoteLogs(string deviceId);
 
-    Task ReinstallAgents(string[] deviceIDs);
 
     Task UpdateAgents(string[] deviceIDs);
 
@@ -81,6 +80,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
     private readonly IAgentHubSessionCache _agentSessionCache;
     private readonly IMessenger _messenger;
     private readonly IToastService _toastService;
+    private readonly IAuditLog _auditLog;
     private RemotelyUser? _user;
 
     public CircuitConnection(
@@ -94,6 +94,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         IRemoteControlSessionCache remoteControlSessionCache,
         IAgentHubSessionCache agentSessionCache,
         IMessenger messenger,
+        IAuditLog auditLog,
         ILogger<CircuitConnection> logger)
     {
         _dataService = dataService;
@@ -106,6 +107,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         _remoteControlSessionCache = remoteControlSessionCache;
         _agentSessionCache = agentSessionCache;
         _messenger = messenger;
+        _auditLog = auditLog;
         _logger = logger;
     }
 
@@ -157,6 +159,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
                 authTokenForUploadingResults,
                 $"{User.UserName}",
                 ConnectionId);
+            Audit("Commande", deviceId, $"{shell}");
         }
     }
 
@@ -219,19 +222,15 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         await base.OnCircuitOpenedAsync(circuit, cancellationToken);
     }
 
-    public async Task ReinstallAgents(string[] deviceIDs)
-    {
-        deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
-        var connections = GetActiveConnectionsForUserOrg(deviceIDs);
-        await _agentHubContext.Clients.Clients(connections).ReinstallAgent();
-        _dataService.RemoveDevices(deviceIDs);
-    }
-
     public async Task UpdateAgents(string[] deviceIDs)
     {
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
         var connections = GetActiveConnectionsForUserOrg(deviceIDs);
         await _agentHubContext.Clients.Clients(connections).ReinstallAgent();
+        foreach (var deviceId in deviceIDs)
+        {
+            Audit("Mise à jour de l'agent", deviceId);
+        }
     }
 
     public async Task<Result<RemoteControlSession>> RemoteControl(string deviceId, bool viewOnly)
@@ -317,6 +316,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         if (User is not null)
         {
             var filterDevices = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
+            LogDeviceRemoval(filterDevices, uninstall: false);
             _dataService.RemoveDevices(filterDevices);
         }
 
@@ -370,6 +370,9 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
                 $"{username}",
                 scriptInputType,
                 authToken);
+
+            _agentSessionCache.TryGetByDeviceId(deviceId, out var target);
+            _auditLog.Write(orgId, username, "Script", deviceId, target?.DeviceName, $"{scriptResult.Value.Name} ({scriptInputType})");
         }
 
     }
@@ -437,6 +440,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
                 fileIds,
                 ConnectionId,
                 authToken);
+        Audit("Envoi de fichiers", deviceId, $"{fileIds.Length} fichier(s)");
 
         return true;
     }
@@ -477,6 +481,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         }
 
         _logger.LogInformation("File explorer: {username} downloads {path} from device {deviceId}.", User.UserName, path, deviceId);
+        Audit("Récupération d'un fichier", deviceId, path);
 
         var scope = ExpiringTokenScope.ForDeviceUpload(User.OrganizationID, deviceId, Time.Now);
         var authToken = _expiringTokenService.GetToken(scope);
@@ -511,6 +516,7 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
 
         _logger.LogInformation("File explorer: {username} sends {count} file(s) to {folder} on device {deviceId}.",
             User.UserName, fileIds.Length, folder, deviceId);
+        Audit("Envoi de fichiers", deviceId, $"{fileIds.Length} fichier(s) vers {folder}");
 
         var authToken = _expiringTokenService.GetToken(
             ExpiringTokenScope.ForFiles(User.OrganizationID, deviceId, fileIds, Time.Now));
@@ -545,7 +551,28 @@ public class CircuitConnection : CircuitHandler, ICircuitConnection
         deviceIDs = _dataService.FilterDeviceIdsByUserPermission(deviceIDs, User);
         var connections = GetActiveConnectionsForUserOrg(deviceIDs);
         await _agentHubContext.Clients.Clients(connections).UninstallAgent();
+        LogDeviceRemoval(deviceIDs, uninstall: true);
         _dataService.RemoveDevices(deviceIDs);
+    }
+
+    // Un poste supprimé dont l'agent tourne encore refuse ensuite le serveur : garder qui, quand et lequel.
+    private void LogDeviceRemoval(string[] deviceIds, bool uninstall)
+    {
+        _logger.LogInformation(
+            "Devices removed by {userName}.  Uninstall requested: {uninstall}.  Devices: {deviceIds}",
+            User?.UserName,
+            uninstall,
+            string.Join(", ", deviceIds));
+        foreach (var deviceId in deviceIds)
+        {
+            Audit(uninstall ? "Désinstallation" : "Suppression de la fiche", deviceId);
+        }
+    }
+
+    private void Audit(string action, string deviceId, string? details = null)
+    {
+        _agentSessionCache.TryGetByDeviceId(deviceId, out var device);
+        _auditLog.Write(User.OrganizationID, User.UserName, action, deviceId, device?.DeviceName, details);
     }
 
     public async Task UpdateTags(string deviceID, string tags)

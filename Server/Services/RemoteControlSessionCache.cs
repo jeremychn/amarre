@@ -2,7 +2,6 @@ using Remotely.Server.Models;
 using Remotely.Shared.Services;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 
 namespace Remotely.Server.Services;
 
@@ -97,7 +96,12 @@ internal class RemoteControlSessionCache : IRemoteControlSessionCache
                     session.Value.ViewerList.Count == 0 &&
                     session.Value.Created < _systemTime.Now.AddMinutes(-1))
                 {
-                    _logger.LogWarning("Removing expired session: {session}", JsonSerializer.Serialize(session.Value));
+                    // Pas la session entière : elle contient sa clé d'accès.
+                    _logger.LogWarning(
+                        "Removing expired session.  Session ID: {sessionId}.  Device ID: {deviceId}.  Created: {created}.",
+                        session.Value.UnattendedSessionId,
+                        session.Value.DeviceId,
+                        session.Value.Created);
                     if (_sessions.TryRemove(session.Key, out var expiredSession))
                     {
                         expiredSession.Dispose();

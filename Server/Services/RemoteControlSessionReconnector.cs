@@ -50,10 +50,12 @@ internal class RemoteControlSessionReconnector : BackgroundService
                     //   - In the process of shutting down
                     //   - Have had a state change in the last 5 seconds
                     //   - Have no viewers connected
+                    //   - Are waiting for the end user's consent (relaunching would kill the prompt)
                     if (session.StreamerState.HasFlag(StreamerState.Connected) ||
                         session.StreamerState.HasFlag(StreamerState.WindowsShuttingDown) ||
                         session.LastStateChange > DateTimeOffset.Now.AddSeconds(-5) ||
-                        !session.ViewerList.Any())
+                        !session.ViewerList.Any() ||
+                        session.RequireConsent)
                     {
                         continue;
                     }

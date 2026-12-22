@@ -58,7 +58,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -112,7 +112,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -132,7 +132,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -172,7 +172,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -188,7 +188,9 @@ public partial class ManageOrganization : AuthComponentBase
             return;
         }
 
-        var result = await JsInterop.Confirm("Supprimer cet utilisateur ?");
+        var result = await JsInterop.Confirm(
+            $"Supprimer {user.UserName} ?\n\n" +
+            "Ses scripts enregistrés (publics compris), leurs planifications et leur historique sont supprimés avec lui.");
         if (!result)
         {
             return;
@@ -228,7 +230,7 @@ public partial class ManageOrganization : AuthComponentBase
             await CreateNewDeviceGroup();
         }
     }
-    private void OrganizationNameChanged(ChangeEventArgs args)
+    private async Task OrganizationNameChanged(ChangeEventArgs args)
     {
         if (_organization is null)
         {
@@ -237,7 +239,7 @@ public partial class ManageOrganization : AuthComponentBase
 
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -259,7 +261,7 @@ public partial class ManageOrganization : AuthComponentBase
             return;
         }
 
-        DataService.UpdateOrganizationName(_organization.ID, newName);
+        await DataService.UpdateOrganizationName(_organization.ID, newName);
         _organization.OrganizationName = newName;
         ToastService.ShowToast("Nom de l'organisation modifié.");
     }
@@ -285,6 +287,13 @@ public partial class ManageOrganization : AuthComponentBase
         var orgUsers = await DataService.GetAllUsersInOrganization(User.OrganizationID);
         _orgUsers.AddRange(orgUsers.OrderBy(x => x.UserName));
     }
+    // Rôle relu en base : la page peut être restée ouverte depuis un retrait de droits.
+    private async Task<bool> IsStillAdmin()
+    {
+        var user = await AuthService.GetUser();
+        return user.IsSuccess && user.Value.IsAdministrator;
+    }
+
     // A server admin account can only be changed by a server admin.
     private bool CanManage(RemotelyUser target)
     {
@@ -302,7 +311,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -328,7 +337,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }
@@ -407,7 +416,7 @@ public partial class ManageOrganization : AuthComponentBase
     {
         EnsureUserSet();
 
-        if (!User.IsAdministrator)
+        if (!await IsStillAdmin())
         {
             return;
         }

@@ -9,6 +9,8 @@
 @inject IToastService Toasts
 @inject IWebHostEnvironment HostEnv
 @inject ILogger<Deploy> Logger
+@inject IRefusedAgentStore RefusedAgents
+@inject IAuditLog AuditLog
 
 @if (_isLoading)
 {
@@ -98,6 +100,57 @@
         </div>
     </div>
 </div>
+
+@if (_isOrganizationAdmin && _refusedAgents.Length > 0)
+{
+    <h4 class="mt-4">
+        Postes refusés
+    </h4>
+    <p class="text-muted mb-3">
+        Leur agent tourne, mais il ne peut pas se connecter. « Réenregistrer » le fait revenir à distance comme un
+        poste neuf (nouvel identifiant, groupe par défaut), une seule fois et dans les 15 minutes. N'autoriser que
+        les postes reconnus : le nom et l'adresse viennent du poste. L'ancienne fiche reste : la supprimer une
+        fois le poste revenu.
+    </p>
+    <div class="table-responsive mb-3">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Poste</th>
+                    <th>Adresse</th>
+                    <th>Agent</th>
+                    <th>Raison</th>
+                    <th>Dernier essai</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var agent in _refusedAgents)
+                {
+                    <tr @key="agent.DeviceId">
+                        <td title="@agent.DeviceId">@agent.DeviceName</td>
+                        <td>@agent.PublicIp</td>
+                        <td>@agent.AgentVersion</td>
+                        <td>@GetReason(agent.Reason)</td>
+                        <td>@agent.LastSeen.ToLocalTime().ToString("dd/MM HH:mm")</td>
+                        <td>
+                            @if (RefusedAgents.IsAuthorized(agent.DeviceId, _organizationId))
+                            {
+                                <span class="text-success">Autorisé, attendre le prochain essai</span>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-primary" type="button" @onclick="() => AuthorizeAgent(agent)">
+                                    Réenregistrer
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
 
 <h4 class="mt-4">
     Assistance ponctuelle
@@ -218,6 +271,8 @@
     private bool _isLoading = false;
     private string _loadingMessage = string.Empty;
     private bool _isServerAdmin;
+    private bool _isOrganizationAdmin;
+    private RefusedAgent[] _refusedAgents = [];
     private DateTime _winX64CreatedDate;
     private DateTime _winX86CreatedDate;
 
@@ -231,7 +286,9 @@
         }
 
         _isServerAdmin = userResult.Value.IsServerAdmin;
+        _isOrganizationAdmin = userResult.Value.IsAdministrator;
         _organizationId = userResult.Value.OrganizationID;
+        _refusedAgents = RefusedAgents.GetAll(_organizationId);
         var secretResult = await DataService.GetOrCreateEnrollmentSecret(_organizationId);
         _enrollmentSecret = secretResult.IsSuccess ? secretResult.Value : string.Empty;
         _appDataDir = Path.Combine(HostEnv.ContentRootPath, "AppData");
@@ -280,6 +337,41 @@
         }
         Toasts.ShowToast2("Impossible d'écrire dans le presse-papiers", ToastType.Error);
     }
+
+    private async Task AuthorizeAgent(RefusedAgent agent)
+    {
+        // Rôle relu en base : la page peut être ouverte depuis longtemps.
+        var user = await Auth.GetUser();
+        if (!user.IsSuccess || !user.Value.IsAdministrator)
+        {
+            return;
+        }
+
+        if (!await JsInterop.Confirm(
+            $"Réenregistrer « {agent.DeviceName} » ({agent.PublicIp}) ?\n\n" +
+            "Il reviendra comme un poste neuf dans la minute qui suit son prochain essai."))
+        {
+            return;
+        }
+
+        Logger.LogInformation("Re-enrollment of device {deviceId} authorized by {userName}.", agent.DeviceId, user.Value.UserName);
+        if (!RefusedAgents.Authorize(agent.DeviceId, _organizationId))
+        {
+            Toasts.ShowToast2("Ce poste n'est plus dans la liste.", ToastType.Warning);
+        }
+        else
+        {
+            AuditLog.Write(_organizationId, user.Value.UserName, "Réenregistrement autorisé", agent.DeviceId, agent.DeviceName, $"IP {agent.PublicIp}");
+        }
+        _refusedAgents = RefusedAgents.GetAll(_organizationId);
+    }
+
+    private static string GetReason(AgentRefusal reason) => reason switch
+    {
+        AgentRefusal.EnrollmentSecret => "Secret d'enrôlement absent ou faux",
+        AgentRefusal.WrongToken => "Jeton du poste absent ou différent",
+        _ => "Fiche supprimée : le poste ne reconnaît plus ce serveur",
+    };
 
     private async Task RotateEnrollmentSecret()
     {

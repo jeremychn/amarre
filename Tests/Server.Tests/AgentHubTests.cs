@@ -22,6 +22,7 @@ public class AgentHubTests
 {
     private TestData _testData = null!;
     private IDataService _dataService = null!;
+    private readonly RefusedAgentStore _refusedAgents = new();
 
     [TestMethod]
     [DoNotParallelize]
@@ -50,6 +51,7 @@ public class AgentHubTests
             expiringTokenService.Object,
             remoteControlSessions.Object,
             messenger.Object,
+            new RefusedAgentStore(),
             logger.Object);
 
         var hubClients = new Mock<IHubCallerClients<IAgentHubClient>>();
@@ -81,6 +83,7 @@ public class AgentHubTests
             new Mock<IExpiringTokenService>().Object,
             new Mock<IRemoteControlSessionCache>().Object,
             new Mock<IMessenger>().Object,
+            _refusedAgents,
             new Mock<ILogger<AgentHub>>().Object);
 
         Assert.AreEqual(string.Empty, await hub.GetServerUrl());
@@ -116,6 +119,7 @@ public class AgentHubTests
             expiringTokenService.Object,
             remoteControlSessions.Object,
             messenger.Object,
+            new RefusedAgentStore(),
             logger.Object);
 
         var hubClients = new Mock<IHubCallerClients<IAgentHubClient>>();
@@ -147,6 +151,7 @@ public class AgentHubTests
             new Mock<IExpiringTokenService>().Object,
             new Mock<IRemoteControlSessionCache>().Object,
             new Mock<IMessenger>().Object,
+            _refusedAgents,
             new Mock<ILogger<AgentHub>>().Object);
 
         var context = new Mock<HubCallerContext>();
@@ -186,6 +191,7 @@ public class AgentHubTests
             new Mock<IExpiringTokenService>().Object,
             new Mock<IRemoteControlSessionCache>().Object,
             new Mock<IMessenger>().Object,
+            _refusedAgents,
             logger.Object);
 
         var context = new Mock<HubCallerContext>();
@@ -365,6 +371,71 @@ public class AgentHubTests
         Assert.AreEqual("nouveau-jeton", (await _dataService.GetDevice(device.ID)).Value?.ServerVerificationToken);
     }
 
+    // Fiche supprimée alors que l'agent garde son jeton : il refuse le serveur. Autorisé par un administrateur,
+    // il revient une fois sous un nouvel ID, même quand le secret d'enrôlement est exigé et qu'il ne l'a pas.
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task DeviceCameOnline_FicheSupprimee_RecuperableAvecAccord()
+    {
+        var settings = await _dataService.GetSettings();
+        settings.RequireEnrollmentSecret = true;
+        await _dataService.SaveSettings(settings);
+        var dto = _testData.Org1Device1.ToDto();
+        dto.Drives = [];
+        dto.HardwareId = "UUID-1";
+        dto.EnrollmentSecret = "";
+        _dataService.RemoveDevices([dto.ID]);
+
+        async Task<(bool Accepted, bool NewIdOrdered)> Connect(string? token)
+        {
+            var hub = CreateHub(new AgentHubSessionCache(), out var caller);
+            dto.ServerVerificationToken = token is null ? "" : AgentTokenProof.FromAgent(token, hub.GetAgentChallenge());
+            var accepted = await hub.DeviceCameOnline(dto);
+            return (accepted, caller.Invocations.Any(x => x.Method.Name == nameof(IAgentHubClient.DeviceIdConflict)));
+        }
+
+        // Sans accord : refusé et listé, aucun ordre envoyé.
+        Assert.AreEqual((false, false), await Connect("jeton-perdu"));
+        var refused = _refusedAgents.GetAll(_testData.Org1Id).Single();
+        Assert.AreEqual(AgentRefusal.UnknownToken, refused.Reason);
+        Assert.IsEmpty(_refusedAgents.GetAll(_testData.Org2Id));
+        Assert.IsFalse(_refusedAgents.Authorize(dto.ID, _testData.Org2Id));
+
+        Assert.IsTrue(_refusedAgents.Authorize(dto.ID, _testData.Org1Id));
+        Assert.AreEqual((false, true), await Connect("jeton-perdu"));
+
+        // L'agent a tiré un nouvel ID et oublié son jeton. Un autre matériel ne profite pas de l'accord.
+        dto.ID = Guid.NewGuid().ToString();
+        dto.HardwareId = "UUID-2";
+        Assert.AreEqual((false, false), await Connect(null));
+        dto.HardwareId = "UUID-1";
+        Assert.AreEqual((true, false), await Connect(null));
+
+        // Accord à usage unique.
+        dto.ID = Guid.NewGuid().ToString();
+        Assert.AreEqual((false, false), await Connect(null));
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task DeviceCameOnline_JetonDifferent_RecuperableAvecAccord()
+    {
+        var dto = _testData.Org1Device1.ToDto();
+        dto.Drives = [];
+        await _dataService.AddOrUpdateDevice(dto);
+        _dataService.SetServerVerificationToken(dto.ID, "jeton-du-serveur");
+        dto.ServerVerificationToken = "preuve-d-un-autre-jeton";
+
+        Assert.IsFalse(await CreateHub(new AgentHubSessionCache(), out var caller).DeviceCameOnline(dto));
+        caller.Verify(x => x.DeviceIdConflict(), Times.Never);
+        Assert.IsTrue(_refusedAgents.Authorize(dto.ID, _testData.Org1Id));
+
+        Assert.IsFalse(await CreateHub(new AgentHubSessionCache(), out caller).DeviceCameOnline(dto));
+        caller.Verify(x => x.DeviceIdConflict(), Times.Once);
+        // La fiche et le jeton du vrai poste ne bougent pas.
+        Assert.AreEqual("jeton-du-serveur", (await _dataService.GetDevice(dto.ID)).Value?.ServerVerificationToken);
+    }
+
     // L11 : l'agent n'accepte la désinstallation que d'un serveur vérifié. Poste banni qui a prouvé
     // son jeton : le serveur lui prouve le sien, l'agent peut obéir.
     [TestMethod]
@@ -429,6 +500,7 @@ public class AgentHubTests
             new Mock<IExpiringTokenService>().Object,
             new Mock<IRemoteControlSessionCache>().Object,
             new Mock<IMessenger>().Object,
+            _refusedAgents,
             new Mock<ILogger<AgentHub>>().Object);
 
         var context = new Mock<HubCallerContext>();

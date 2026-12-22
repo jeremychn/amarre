@@ -114,6 +114,8 @@ services.AddIdentityCore<RemotelyUser>(options =>
     // Schéma Identity figé sur celui de la base existante (.NET 10 ajoute sinon les passkeys, sans migration).
     options.Stores.SchemaVersion = IdentitySchemaVersions.Version1;
     options.Password.RequireNonAlphanumeric = false;
+    // Vérifié à la création et au changement seulement : les comptes existants se connectent toujours.
+    options.Password.RequiredLength = 12;
 
     // Sécurité : verrouillage de compte contre la force brute.
     options.Lockout.AllowedForNewUsers = true;
@@ -286,6 +288,8 @@ services.AddSingleton<IDesktopStreamCache, DesktopStreamCache>();
 services.AddSingleton<IRemoteControlSessionCache, RemoteControlSessionCache>();
 services.AddSingleton<ISystemTime, SystemTime>();
 services.AddSingleton<IAgentHubSessionCache, AgentHubSessionCache>();
+services.AddSingleton<IRefusedAgentStore, RefusedAgentStore>();
+services.AddSingleton<IAuditLog, AuditLog>();
 services.AddHostedService<RemoteControlSessionCleaner>();
 services.AddHostedService<RemoteControlSessionReconnector>();
 
@@ -328,13 +332,13 @@ if (app.Environment.IsDevelopment())
 }
 
 // Sécurité : en-têtes HTTP défensifs sur toutes les réponses.
-// (CSP volontairement omise ici car une politique stricte casserait Blazor/SignalR ;
-//  à ajouter séparément avec des nonces si besoin.)
+// CSP limitée à ce qui ne touche pas aux scripts : restreindre script-src casserait Blazor et les scripts en ligne.
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
     headers["X-Content-Type-Options"] = "nosniff";
     headers["X-Frame-Options"] = "SAMEORIGIN";
+    headers["Content-Security-Policy"] = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     headers["X-Permitted-Cross-Domain-Policies"] = "none";
     // Redirection vers l'hôte de la requête (en-tête Host choisi par le client) : chemin relatif.

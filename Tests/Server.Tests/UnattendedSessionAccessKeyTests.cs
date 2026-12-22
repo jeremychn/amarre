@@ -60,6 +60,7 @@ public class UnattendedSessionAccessKeyTests
             sessionCache.Object,
             agentCache.Object,
             new Mock<IMessenger>().Object,
+            new Mock<IAuditLog>().Object,
             new Mock<ILogger<CircuitConnection>>().Object)
         {
             User = _testData.Org1Admin1,

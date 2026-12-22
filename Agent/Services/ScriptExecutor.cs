@@ -6,9 +6,11 @@ using Remotely.Shared.Entities;
 using Remotely.Shared.Enums;
 using Remotely.Shared.Utilities;
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Remotely.Agent.Services;
@@ -25,6 +27,14 @@ public class ScriptExecutor : IScriptExecutor
     private readonly IConfigService _configService;
     private readonly IScriptingShellFactory _scriptingShellFactory;
     private readonly ILogger<ScriptExecutor> _logger;
+
+    // Exécutions déjà reçues depuis le démarrage de l'agent. Le serveur renvoie toutes les 5 minutes celles qui
+    // n'ont pas de résultat, même en cours : on ne les relance pas. Valeur : résultat que le serveur n'a pas pris
+    // (coupure, jeton expiré), à renvoyer avec le jeton de la demande suivante ; null sinon.
+    private readonly Dictionary<int, ScriptResultDto?> _scriptRuns = [];
+
+    // Un script à la fois, comme quand la connexion au serveur les attendait.
+    private readonly SemaphoreSlim _scriptLock = new(1, 1);
 
     public ScriptExecutor(
         IConfigService configService, 
@@ -107,31 +117,38 @@ public class ScriptExecutor : IScriptExecutor
     {
         try
         {
-            _logger.LogInformation(
-                "Script run started.  Script ID: {savedScriptId}. Script Run: {scriptRunId}. Initiator: {initiator}.",
-                savedScriptId,
-                scriptRunId,
-                initiator);
-
-            var url = $"{_configService.GetConnectionInfo().Host}/API/SavedScripts/{savedScriptId}";
-            using var hc = new HttpClient();
-            hc.DefaultRequestHeaders.Add(AppConstants.ExpiringTokenHeaderName, expiringToken);
-            var response = await hc.GetAsync(url);
-            if (!response.IsSuccessStatusCode)
+            ScriptResultDto? unsentResult;
+            bool alreadyReceived;
+            lock (_scriptRuns)
             {
-                if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-                {
-                    return;
-                }
-                _logger.LogWarning("Failed to get saved script.  Status Code: {responseStatusCode}", response.StatusCode);
+                alreadyReceived = !_scriptRuns.TryAdd(scriptRunId, null);
+                unsentResult = _scriptRuns[scriptRunId];
+                // Pris en charge par cet appel : un autre ordre ne le renvoie pas en double.
+                _scriptRuns[scriptRunId] = null;
+            }
+
+            if (unsentResult is not null)
+            {
+                await SendScriptRunResult(scriptRunId, unsentResult, expiringToken);
                 return;
             }
 
-            var savedScript = await response.Content.ReadFromJsonAsync<SavedScript>();
+            if (alreadyReceived)
+            {
+                _logger.LogDebug("Script run {scriptRunId} already received.", scriptRunId);
+                return;
+            }
+
+            // Téléchargé avant d'attendre son tour : le jeton de lecture ne vaut que 2 minutes.
+            var savedScript = await GetSavedScript(savedScriptId, expiringToken);
 
             if (savedScript is null)
             {
-                _logger.LogWarning("Failed to deserialize saved script.");
+                // Rien n'a été exécuté : le prochain envoi du serveur réessaiera.
+                lock (_scriptRuns)
+                {
+                    _scriptRuns.Remove(scriptRunId);
+                }
                 return;
             }
 
@@ -141,21 +158,80 @@ public class ScriptExecutor : IScriptExecutor
                 return;
             }
 
-            var result = await ExecuteScriptContent(savedScript.Shell,
-                Guid.NewGuid().ToString(),
-                savedScript.Content,
-                TimeSpan.FromMinutes(AppConstants.ScriptRunExpirationMinutes));
+            ScriptResultDto result;
+            await _scriptLock.WaitAsync();
+            try
+            {
+                _logger.LogInformation(
+                    "Script run started.  Script ID: {savedScriptId}. Script Run: {scriptRunId}. Initiator: {initiator}.",
+                    savedScriptId,
+                    scriptRunId,
+                    initiator);
+
+                result = await ExecuteScriptContent(savedScript.Shell,
+                    Guid.NewGuid().ToString(),
+                    savedScript.Content,
+                    TimeSpan.FromMinutes(AppConstants.ScriptRunExpirationMinutes));
+            }
+            finally
+            {
+                _scriptLock.Release();
+            }
 
             result.SenderUserName = initiator;
             result.ScriptRunId = scriptRunId;
             result.InputType = scriptInputType;
             result.SavedScriptId = savedScriptId;
 
-            _ = await SendResultsToApi(result, expiringToken);
+            await SendScriptRunResult(scriptRunId, result, expiringToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while running script.");
+        }
+    }
+
+    private async Task<SavedScript?> GetSavedScript(Guid savedScriptId, string expiringToken)
+    {
+        try
+        {
+            var url = $"{_configService.GetConnectionInfo().Host}/API/SavedScripts/{savedScriptId}";
+            using var hc = new HttpClient();
+            hc.DefaultRequestHeaders.Add(AppConstants.ExpiringTokenHeaderName, expiringToken);
+            using var response = await hc.GetAsync(url);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Failed to get saved script.  Status Code: {responseStatusCode}", response.StatusCode);
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<SavedScript>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to get saved script.");
+            return null;
+        }
+    }
+
+    private async Task SendScriptRunResult(int scriptRunId, ScriptResultDto result, string expiringToken)
+    {
+        ScriptResultResponse? response = null;
+        try
+        {
+            response = await SendResultsToApi(result, expiringToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to send script results.");
+        }
+
+        if (response is null)
+        {
+            lock (_scriptRuns)
+            {
+                _scriptRuns[scriptRunId] = result;
+            }
         }
     }
 
@@ -170,7 +246,7 @@ public class ScriptExecutor : IScriptExecutor
             case ScriptingShell.PSCore:
                 return await _scriptingShellFactory
                     .GetOrCreatePsCoreShell(terminalSessionId)
-                    .WriteInput(command);
+                    .WriteInput(command, timeout);
 
             case ScriptingShell.WinPS:
                 if (EnvironmentHelper.IsWindows)

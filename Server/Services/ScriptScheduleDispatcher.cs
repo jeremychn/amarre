@@ -130,16 +130,9 @@ public class ScriptScheduleDispatcher : IScriptScheduleDispatcher
                 CatchUpNextRun(schedule, TimeSpan.FromHours(1));
                 break;
             case RepeatInterval.Daily:
-                CatchUpNextRun(schedule, TimeSpan.FromDays(1));
-                break;
             case RepeatInterval.Weekly:
-                CatchUpNextRun(schedule, TimeSpan.FromDays(7));
-                break;
             case RepeatInterval.Monthly:
-                for (var i = 0; schedule.NextRun < Time.Now; i++)
-                {
-                    schedule.NextRun = schedule.StartAt.AddMonths(i);
-                }
+                schedule.NextRun = GetNextRun(schedule, Time.Now, TimeZoneInfo.Local);
                 break;
             default:
                 return false;
@@ -148,6 +141,39 @@ public class ScriptScheduleDispatcher : IScriptScheduleDispatcher
         return true;
     }
 
+
+    // Jours, semaines et mois comptés à l'heure de la pendule depuis StartAt : 8 h reste 8 h au changement d'heure.
+    internal static DateTimeOffset GetNextRun(ScriptSchedule schedule, DateTimeOffset now, TimeZoneInfo timeZone)
+    {
+        var start = schedule.StartAt == default ? schedule.NextRun : schedule.StartAt;
+        var localStart = TimeZoneInfo.ConvertTime(start, timeZone).DateTime;
+        var localNow = TimeZoneInfo.ConvertTime(now, timeZone).DateTime;
+
+        var i = schedule.Interval == RepeatInterval.Monthly
+            ? (localNow.Year - localStart.Year) * 12 + localNow.Month - localStart.Month
+            : (localNow - localStart).Days / GetDays(schedule.Interval);
+
+        for (i = Math.Max(0, i); ; i++)
+        {
+            var local = schedule.Interval == RepeatInterval.Monthly
+                ? localStart.AddMonths(i)
+                : localStart.AddDays(i * GetDays(schedule.Interval));
+
+            // Heure sautée au passage à l'heure d'été.
+            if (timeZone.IsInvalidTime(local))
+            {
+                local = local.AddHours(1);
+            }
+
+            var next = new DateTimeOffset(local, timeZone.GetUtcOffset(local));
+            if (next > now)
+            {
+                return next;
+            }
+        }
+    }
+
+    private static int GetDays(RepeatInterval interval) => interval == RepeatInterval.Weekly ? 7 : 1;
 
     private void CatchUpNextRun(ScriptSchedule schedule, TimeSpan interval)
     {

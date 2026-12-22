@@ -30,6 +30,7 @@ public class CircuitConnectionTests
     private Mock<IRemoteControlSessionCache> _remoteControlSessionCache;
     private Mock<IMessenger> _messenger;
     private Mock<IAgentHubSessionCache> _agentSessionCache;
+    private Mock<IAuditLog> _auditLog;
     private Mock<ILogger<CircuitConnection>> _logger;
     private CircuitConnection _circuitConnection;
 #nullable enable
@@ -50,6 +51,7 @@ public class CircuitConnectionTests
         _remoteControlSessionCache = new Mock<IRemoteControlSessionCache>();
         _messenger = new Mock<IMessenger>();
         _agentSessionCache = new Mock<IAgentHubSessionCache>();
+        _auditLog = new Mock<IAuditLog>();
         _logger = new Mock<ILogger<CircuitConnection>>();
 
         _circuitConnection = new CircuitConnection(
@@ -63,7 +65,20 @@ public class CircuitConnectionTests
             _remoteControlSessionCache.Object,
             _agentSessionCache.Object,
             _messenger.Object,
+            _auditLog.Object,
             _logger.Object);
+    }
+
+    [TestMethod]
+    public async Task RemoveDevices_IsAuditedForAllowedDevicesOnly()
+    {
+        _circuitConnection.User = _testData.Org1Admin1;
+
+        await _circuitConnection.RemoveDevices([_testData.Org1Device1.ID, _testData.Org2Device1.ID]);
+
+        _auditLog.Verify(x => x.Write(
+            _testData.Org1Id, _testData.Org1Admin1.UserName, "Suppression de la fiche", _testData.Org1Device1.ID, It.IsAny<string?>(), null), Times.Once);
+        _auditLog.VerifyNoOtherCalls();
     }
 
     [TestMethod]

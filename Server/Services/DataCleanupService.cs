@@ -67,7 +67,9 @@ public class DataCleanupService : BackgroundService, IDisposable
         var dataService = scope.ServiceProvider.GetRequiredService<IDataService>();
         var settings = await dataService.GetSettings();
 
-        if (!Directory.Exists(SessionRecordingSink.RecordingsDirectory))
+        // Négatif : conservation illimitée, comme dans CleanupOldRecords.
+        if (settings.DataRetentionInDays < 0 ||
+            !Directory.Exists(SessionRecordingSink.RecordingsDirectory))
         {
             return;
         }

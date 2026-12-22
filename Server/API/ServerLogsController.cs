@@ -10,15 +10,18 @@ public class ServerLogsController : ControllerBase
 {
     private readonly IDataService _dataService;
     private readonly ILogsManager _logsManager;
+    private readonly IAuditLog _auditLog;
     private readonly ILogger<ServerLogsController> _logger;
 
     public ServerLogsController(
         IDataService dataService,
         ILogsManager logsManager,
+        IAuditLog auditLog,
         ILogger<ServerLogsController> logger)
     {
         _dataService = dataService;
         _logsManager = logsManager;
+        _auditLog = auditLog;
         _logger = logger;
     }
 
@@ -26,14 +29,7 @@ public class ServerLogsController : ControllerBase
     [HttpGet("Download")]
     public async Task<IActionResult> Download()
     {
-        // Les journaux couvrent toutes les organisations : administrateurs du serveur uniquement (jamais une clé API).
-        if (User.Identity?.IsAuthenticated != true)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden);
-        }
-
-        var userResult = await _dataService.GetUserByName($"{User.Identity.Name}");
-        if (!userResult.IsSuccess || !userResult.Value.IsServerAdmin)
+        if (!await IsServerAdmin())
         {
             return StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -56,5 +52,29 @@ public class ServerLogsController : ControllerBase
         });
 
         return File(zipFile.OpenRead(), "application/octet-stream", zipFile.Name);
+    }
+
+    [ServiceFilter(typeof(ApiAuthorizationFilter))]
+    [HttpGet("Audit")]
+    public async Task<IActionResult> Audit()
+    {
+        if (!await IsServerAdmin())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        return File(_auditLog.Export(), "text/csv", $"Amarre_Audit-{DateTimeOffset.Now:yyyy-MM-dd-HH-mm-ss}.csv");
+    }
+
+    // Les journaux couvrent toutes les organisations : administrateurs du serveur uniquement (jamais une clé API).
+    private async Task<bool> IsServerAdmin()
+    {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            return false;
+        }
+
+        var userResult = await _dataService.GetUserByName($"{User.Identity.Name}");
+        return userResult.IsSuccess && userResult.Value.IsServerAdmin;
     }
 }

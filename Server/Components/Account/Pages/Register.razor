@@ -180,7 +180,7 @@ else
         public string Email { get; set; } = "";
 
         [Required(ErrorMessage = "Ce champ est obligatoire.")]
-        [StringLength(100, ErrorMessage = "Le champ {0} doit comporter entre {2} et {1} caractères.", MinimumLength = 6)]
+        [StringLength(100, ErrorMessage = "Le champ {0} doit comporter entre {2} et {1} caractères.", MinimumLength = 12)]
         [DataType(DataType.Password)]
         [Display(Name = "Mot de passe")]
         public string Password { get; set; } = "";

@@ -491,9 +491,8 @@ public partial class DevicesFrame : AuthComponentBase
         var ids = CardStore.SelectedDevices.ToArray();
         if (!await JsInterop.Confirm(
             $"Supprimer {ids.Length} poste(s) ? La fiche est effacée avec le jeton du poste.\n\n" +
-            "Un agent encore installé qui a son jeton (1.19 ou plus) ne pourra plus se reconnecter : il faudra, sur le poste, effacer " +
-            "ServerVerificationToken dans ConnectionInfo.json et redémarrer le service, ou désinstaller puis " +
-            "réinstaller l'agent. Pour retirer un poste, préférer « Désinstaller l'agent » pendant qu'il est en ligne."))
+            "Un agent encore installé qui a son jeton (1.19 ou plus) sera refusé : pour le récupérer, page Déploiement, " +
+            "« Postes refusés ». Pour retirer un poste, préférer « Désinstaller l'agent » pendant qu'il est en ligne."))
         {
             return;
         }

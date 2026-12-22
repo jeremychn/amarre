@@ -4,7 +4,6 @@ using Remotely.Server.Auth;
 using Remotely.Server.Extensions;
 using Remotely.Server.Services;
 using Remotely.Shared.Models;
-using System.Text.Json;
 
 namespace Remotely.Server.API;
 
@@ -38,7 +37,13 @@ public class AlertsController : ControllerBase
             return Unauthorized();
         }
 
-        _logger.LogInformation("Alert created.  Alert Options: {options}", JsonSerializer.Serialize(alertOptions));
+        // Ni en-têtes ni corps de la requête à envoyer : ils portent souvent une clé d'API.
+        _logger.LogInformation(
+            "Alert created.  Device ID: {deviceId}.  Alert: {shouldAlert}.  Email: {shouldEmail}.  API request: {shouldSendApiRequest}.",
+            alertOptions.AlertDeviceID,
+            alertOptions.ShouldAlert,
+            alertOptions.ShouldEmail,
+            alertOptions.ShouldSendApiRequest);
 
         if (alertOptions.ShouldAlert)
         {
@@ -136,12 +141,13 @@ public class AlertsController : ControllerBase
         _logger.LogResult(alertResult);
         if (!alertResult.IsSuccess)
         {
-            return BadRequest(alertResult.Reason);
+            return NotFound();
         }
 
+        // Alerte d'une autre organisation : même réponse qu'une alerte absente.
         if (alertResult.Value.OrganizationID != orgId)
         {
-            return Unauthorized();
+            return NotFound();
         }
 
         await _dataService.DeleteAlert(alertResult.Value);

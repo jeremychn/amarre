@@ -246,14 +246,10 @@ public class OrganizationManagementController : ControllerBase
 
         var user = await _userManager.FindByIdAsync(userId);
 
-        if (user is null)
+        // Compte d'une autre organisation : même réponse qu'un compte absent.
+        if (user is null || user.OrganizationID != orgId)
         {
             return NotFound();
-        }
-
-        if (user.OrganizationID != orgId)
-        {
-            return Unauthorized();
         }
 
         if (!await CallerMayManage(userId))
@@ -263,14 +259,10 @@ public class OrganizationManagementController : ControllerBase
 
         var code = await _userManager.GeneratePasswordResetTokenAsync(user);
         code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-        var callbackUrl = Url.Page(
-            "/Account/ResetPassword",
-            pageHandler: null,
-            values: new { area = "Identity", code },
-            protocol: Request.Scheme);
+        var settings = await _dataService.GetSettings();
+        var baseUri = PublicUrl.Resolve(settings.PublicUrl, settings.ServerUrl, $"{Request.Scheme}://{Request.Host}/");
 
-        return Ok(callbackUrl);
-
+        return Ok(new Uri(baseUri, $"Account/ResetPassword?code={code}").AbsoluteUri);
     }
 
     [HttpPut("Name")]

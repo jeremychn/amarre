@@ -29,13 +29,7 @@ export function EncodeForHTML(text) {
     return tempDiv.innerHTML;
 }
 export function ParseSearchString() {
-    var queryStrings = {};
-    var queryArray = location.search.substring(1).split("&");
-    queryArray.forEach(value => {
-        var keyValue = value.split("=");
-        queryStrings[keyValue[0]] = keyValue[1];
-    });
-    return queryStrings;
+    return Object.fromEntries(new URLSearchParams(location.search));
 }
 export function GetDistanceBetween(fromX, fromY, toX, toY) {
     return Math.sqrt(Math.pow(fromX - toX, 2) +

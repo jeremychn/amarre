@@ -15,7 +15,7 @@ public interface IPsCoreShell : IDisposable, IScriptingShell
     string? SenderConnectionId { get; set; }
 
     CommandCompletion GetCompletions(string inputText, int currentIndex, bool? forward);
-    Task<ScriptResultDto> WriteInput(string input);
+    Task<ScriptResultDto> WriteInput(string input, TimeSpan timeout);
 }
 
 public class PsCoreShell : IPsCoreShell
@@ -74,7 +74,7 @@ public class PsCoreShell : IPsCoreShell
         return _lastCompletion;
     }
 
-    public async Task<ScriptResultDto> WriteInput(string input)
+    public async Task<ScriptResultDto> WriteInput(string input, TimeSpan timeout)
     {
         var deviceId = _configService.GetConnectionInfo().DeviceID;
         var sw = Stopwatch.StartNew();
@@ -86,11 +86,17 @@ public class PsCoreShell : IPsCoreShell
             _powershell.Commands.Clear();
 
             _powershell.AddScript(input);
-            var results = _powershell.Invoke();
+            var results = new PSDataCollection<PSObject>();
+            var invocation = _powershell.InvokeAsync<PSObject, PSObject>(null, results);
+            if (await Task.WhenAny(invocation, Task.Delay(timeout)) != invocation)
+            {
+                return Abandon(input, sw.Elapsed, invocation, results);
+            }
+            await invocation;
 
             using var ps = PowerShell.Create();
             ps.AddScript("$args[0] | Out-String");
-            ps.AddArgument(results);
+            ps.AddArgument(results.ReadAll());
             var result = await ps.InvokeAsync();
             
             var hostOutput = result.Count > 0 ? 
@@ -139,6 +145,39 @@ public class PsCoreShell : IPsCoreShell
                 HadErrors = true
             };
         }
+    }
+
+    // Délai dépassé : ce shell ne ressert plus (IsDisposed), le prochain appel en crée un neuf.
+    // L'arrêt se fait à part : il peut bloquer si le script attend dans un appel .NET.
+    private ScriptResultDto Abandon(string input, TimeSpan runtime, Task invocation, PSDataCollection<PSObject> results)
+    {
+        _disposedValue = true;
+        _ = invocation.ContinueWith(x => x.Exception, TaskScheduler.Default);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _powershell.Stop();
+                _powershell.Dispose();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error while stopping PSCore after a timeout.");
+            }
+        });
+
+        return new ScriptResultDto()
+        {
+            DeviceID = _connectionInfo.DeviceID,
+            SenderConnectionID = SenderConnectionId,
+            ScriptInput = input,
+            Shell = Shared.Enums.ScriptingShell.PSCore,
+            StandardOutput = results.ReadAll().Select(x => $"{x}").ToArray(),
+            ErrorOutput = ["ATTENTION : la commande a dépassé le délai et a été interrompue avant la fin. " +
+                "Les résultats peuvent être incomplets et le terminal a été réinitialisé."],
+            RunTime = runtime,
+            HadErrors = true
+        };
     }
 
     protected virtual void Dispose(bool disposing)

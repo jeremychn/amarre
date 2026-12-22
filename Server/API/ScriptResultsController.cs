@@ -44,15 +44,20 @@ public class ScriptResultsController : ControllerBase
 
     [HttpGet("{scriptId}")]
     [ServiceFilter(typeof(ApiAuthorizationFilter))]
-    public ActionResult<FileResult> DownloadResults(string scriptId)
+    public async Task<IActionResult> DownloadResults(string scriptId)
     {
         if (!Request.Headers.TryGetOrganizationId(out var orgId))
         {
             return Unauthorized();
         }
 
-        var commandResult = _dataService.GetScriptResult(scriptId, orgId);
-        var content = System.Text.Json.JsonSerializer.Serialize(commandResult);
+        var result = await _dataService.GetScriptResult(scriptId, orgId);
+        if (!result.IsSuccess)
+        {
+            return NotFound();
+        }
+
+        var content = System.Text.Json.JsonSerializer.Serialize(result.Value);
         return File(Encoding.UTF8.GetBytes(content), "application/octet-stream", "ScriptResults.json");
     }
 

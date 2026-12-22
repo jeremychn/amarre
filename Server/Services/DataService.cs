@@ -213,7 +213,6 @@ public interface IDataService
 
     void SetServerVerificationToken(string deviceId, string verificationToken);
 
-    Task<bool> TempPasswordSignIn(string email, string password);
 
     Task UpdateBrandingInfo(
         string organizationId,
@@ -1137,55 +1136,33 @@ public class DataService : IDataService
 
     public bool DoesUserHaveAccessToDevice(string deviceId, RemotelyUser remotelyUser)
     {
-        if (remotelyUser is null)
-        {
-            return false;
-        }
-
-        using var dbContext = _appDbFactory.GetContext();
-
-        return dbContext.Devices
-            .Include(x => x.DeviceGroup)
-            .ThenInclude(x => x!.Users)
-            .Any(device => 
-                device.OrganizationID == remotelyUser.OrganizationID &&
-                device.ID == deviceId &&
-                (
-                    remotelyUser.IsAdministrator ||
-                    device.DeviceGroup!.Users.Any(user => user.Id == remotelyUser.Id
-                )));
+        return remotelyUser is not null && DoesUserHaveAccessToDevice(deviceId, remotelyUser.Id);
     }
 
     public bool DoesUserHaveAccessToDevice(string deviceId, string remotelyUserId)
     {
         using var dbContext = _appDbFactory.GetContext();
 
-        var remotelyUser = dbContext.Users.Find(remotelyUserId);
-
-        if (remotelyUser is null)
-        {
-            return false;
-        }
-
-        return DoesUserHaveAccessToDevice(deviceId, remotelyUser);
+        return DevicesAccessibleBy(dbContext, remotelyUserId).Any(x => x.ID == deviceId);
     }
 
     public string[] FilterDeviceIdsByUserPermission(string[] deviceIds, RemotelyUser remotelyUser)
     {
         using var dbContext = _appDbFactory.GetContext();
 
-        return dbContext.Devices
-            .Include(x => x.DeviceGroup)
-            .ThenInclude(x => x!.Users)
-            .Where(device =>
-                device.OrganizationID == remotelyUser.OrganizationID &&
-                deviceIds.Contains(device.ID) &&
-                (
-                    remotelyUser.IsAdministrator ||
-                    device.DeviceGroup!.Users.Any(user => user.Id == remotelyUser.Id
-                )))
+        return DevicesAccessibleBy(dbContext, remotelyUser.Id)
+            .Where(x => deviceIds.Contains(x.ID))
             .Select(x => x.ID)
             .ToArray();
+    }
+
+    // Rôle et organisation lus en base : l'utilisateur gardé par une page ouverte peut avoir perdu ses droits depuis.
+    private static IQueryable<Device> DevicesAccessibleBy(AppDb dbContext, string userId)
+    {
+        return dbContext.Devices.Where(device => dbContext.Users.Any(user =>
+            user.Id == userId &&
+            user.OrganizationID == device.OrganizationID &&
+            (user.IsAdministrator || device.DeviceGroup!.Users.Any(x => x.Id == userId))));
     }
 
     public string[] FilterUsersByDevicePermission(IEnumerable<string> userIds, string deviceId)
@@ -2152,9 +2129,11 @@ public class DataService : IDataService
             return;
         }
 
-        var entry = dbContext.Entry(organization.BrandingInfo);
-        entry.CurrentValues.SetValues(BrandingInfo.Default);
-        
+        // Pas SetValues : il recopierait aussi la clé, vide dans la valeur par défaut.
+        var defaultBranding = BrandingInfo.Default;
+        organization.BrandingInfo.Product = defaultBranding.Product;
+        organization.BrandingInfo.Icon = defaultBranding.Icon;
+
         await dbContext.SaveChangesAsync();
     }
 
@@ -2264,34 +2243,6 @@ public class DataService : IDataService
             device.ServerVerificationToken = verificationToken;
             dbContext.SaveChanges();
         }
-    }
-
-    public async Task<bool> TempPasswordSignIn(string email, string password)
-    {
-        if (string.IsNullOrWhiteSpace(password))
-        {
-            return false;
-        }
-
-        var userResult = await GetUserByName(email);
-
-        if (!userResult.IsSuccess)
-        {
-            return false;
-        }
-
-        var user = userResult.Value;
-
-        using var dbContext = _appDbFactory.GetContext();
-
-        if (user.TempPassword != password)
-        {
-            return false;
-        }
-
-        user.TempPassword = string.Empty;
-        await dbContext.SaveChangesAsync();
-        return true;
     }
 
     public async Task UpdateBrandingInfo(
@@ -2461,12 +2412,8 @@ public class DataService : IDataService
         string contentType,
         string organizationId)
     {
-        var settings = await GetSettings();
+        // Les fichiers expirés sont supprimés une fois par jour : CleanupOldRecords.
         using var dbContext = _appDbFactory.GetContext();
-
-        var expirationDate = DateTimeOffset.Now.AddDays(-settings.DataRetentionInDays);
-        var expiredFiles = dbContext.SharedFiles.Where(x => x.Timestamp < expirationDate);
-        dbContext.RemoveRange(expiredFiles);
 
         var sharedFile = new SharedFile()
         {

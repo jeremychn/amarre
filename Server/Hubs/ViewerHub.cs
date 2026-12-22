@@ -22,6 +22,7 @@ public class ViewerHub : Hub<IViewerHubClient>
     private readonly ILogger<ViewerHub> _logger;
     private readonly IDesktopStreamCache _streamCache;
     private readonly IOtpProvider _otpProvider;
+    private readonly IAuditLog _auditLog;
 
     public ViewerHub(
         IRemoteControlSessionCache desktopSessionCache,
@@ -31,6 +32,7 @@ public class ViewerHub : Hub<IViewerHubClient>
         ISessionRecordingSink sessionRecordingSink,
         IDataService dataService,
         IOtpProvider otpProvider,
+        IAuditLog auditLog,
         ILogger<ViewerHub> logger)
     {
         _desktopSessionCache = desktopSessionCache;
@@ -40,6 +42,7 @@ public class ViewerHub : Hub<IViewerHubClient>
         _dataService = dataService;
         _sessionRecordingSink = sessionRecordingSink;
         _otpProvider = otpProvider;
+        _auditLog = auditLog;
         _logger = logger;
     }
 
@@ -215,7 +218,10 @@ public class ViewerHub : Hub<IViewerHubClient>
                 .ViewerDisconnected(Context.ConnectionId);
         }
 
-        SessionInfo.ViewerList.Remove(Context.ConnectionId);
+        if (SessionInfo.ViewerList.Remove(Context.ConnectionId))
+        {
+            Audit("Prise en main terminée");
+        }
         await base.OnDisconnectedAsync(exception);
     }
 
@@ -294,6 +300,10 @@ public class ViewerHub : Hub<IViewerHubClient>
 
         _logger.LogInformation("{msg}", logMessage);
 
+        Audit("Prise en main demandée", SessionInfo.Mode == RemoteControlMode.Unattended
+            ? SessionInfo.RequireConsent ? "sans surveillance, accord exigé" : "sans surveillance"
+            : "client d'assistance, accord exigé");
+
         if (SessionInfo.Mode == RemoteControlMode.Unattended)
         {
             if (SessionInfo.RequireConsent)
@@ -309,6 +319,7 @@ public class ViewerHub : Hub<IViewerHubClient>
 
                 if (result != Shared.Enums.PromptForAccessResult.Accepted)
                 {
+                    Audit("Prise en main refusée", $"{result}");
                     return Result.Fail($"Demande d'accès refusée. Raison : {result}");
                 }
             }
@@ -370,5 +381,15 @@ public class ViewerHub : Hub<IViewerHubClient>
     }
 
     private const string RecordingKey = "SessionRecording";
+
+    private void Audit(string action, string? details = null) =>
+        _auditLog.Write(
+            SessionInfo.OrganizationId,
+            // Sans compte, le nom est celui saisi dans la page : le dire.
+            Context.User?.Identity?.Name ?? $"(non connecté) {RequesterDisplayName}",
+            action,
+            SessionInfo.DeviceId,
+            SessionInfo.MachineName,
+            $"{details} IP {Context.GetHttpContext()?.Connection.RemoteIpAddress}".Trim());
 
 }

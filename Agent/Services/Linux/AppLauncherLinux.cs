@@ -102,7 +102,12 @@ public class AppLauncherLinux : IAppLauncher
         try
         {
             var args = GetDesktopArguments("Unattended", requesterName, orgName, orgId);
-            args.AddRange(["--session-id", sessionId, "--access-key", DesktopAccessKey.FromStandardInput]);
+            // Comme sous Windows : sans --relaunch, le client ne prévient pas le lecteur, qui reste sur « Reconnexion… ».
+            args.AddRange([
+                "--relaunch", "true",
+                "--session-id", sessionId,
+                "--viewers", string.Join(",", viewerIds),
+                "--access-key", DesktopAccessKey.FromStandardInput]);
             StartLinuxDesktopApp(args, accessKey);
         }
         catch (Exception ex)

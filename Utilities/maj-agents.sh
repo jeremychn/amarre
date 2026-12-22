@@ -2,7 +2,7 @@
 # Télécharge Content.zip depuis une release GitHub et le décompresse dans le volume "content".
 #
 # Usage (root, sur le serveur Docker) :
-#   ./maj-agents.sh              -> dernière release qui contient Content.zip
+#   ./maj-agents.sh              -> dernière release (pas une pré-version) qui contient Content.zip
 #   ./maj-agents.sh v1.17        -> release précise (ou agents-X.Y, lancement manuel)
 #   GARDER_WIN64=1 ./maj-agents.sh   -> ne touche pas aux agents Windows x64
 #                                       (évite la mise à jour de tous les postes Windows)
@@ -26,7 +26,7 @@ JSON=$(curl -fsSL ${AUTH:+-H "$AUTH"} "$API") || {
 ASSET=$(printf '%s' "$JSON" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-for r in (d if isinstance(d, list) else [d]):
+for r in ([r for r in d if not r["prerelease"]] if isinstance(d, list) else [d]):
     for a in r["assets"]:
         if a["name"] == "Content.zip":
             print(a["url"], r["tag_name"]); sys.exit()

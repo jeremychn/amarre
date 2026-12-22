@@ -256,7 +256,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         }
     }
 
-    public async Task ExecuteCommandFromApi(ScriptingShell shell, string authToken, string requestID, string command, string senderUsername)
+    public Task ExecuteCommandFromApi(ScriptingShell shell, string authToken, string requestID, string command, string senderUsername)
     {
         try
         {
@@ -269,17 +269,19 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
                     shell,
                     command,
                     senderUsername);
-                return;
+                return Task.CompletedTask;
             }
 
-            await _scriptExecutor
-                .RunCommandFromApi(shell, requestID, command, senderUsername, authToken, _hubConnection)
-                .ConfigureAwait(false);
+            // Sans attendre la fin, comme RunScript.
+            var hubConnection = _hubConnection;
+            _ = Task.Run(() => _scriptExecutor
+                .RunCommandFromApi(shell, requestID, command, senderUsername, authToken, hubConnection));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while executing command from API.");
         }
+        return Task.CompletedTask;
     }
 
     public async Task GetLogs(string senderConnectionId)
@@ -427,7 +429,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         }
     }
 
-    public async Task RunScript(
+    public Task RunScript(
         Guid savedScriptId,
         int scriptRunId,
         string initiator,
@@ -442,16 +444,17 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
                     "Script run attempted before server was verified.  Script ID: {savedScriptId}.  Initiator: {initiator}",
                     savedScriptId,
                     initiator);
-                return;
+                return Task.CompletedTask;
             }
 
-            await _scriptExecutor.RunScript(savedScriptId, scriptRunId, initiator, scriptInputType, authToken);
-
+            // Sans attendre la fin : SignalR traite les ordres un par un, et un script peut durer 30 minutes.
+            _ = Task.Run(() => _scriptExecutor.RunScript(savedScriptId, scriptRunId, initiator, scriptInputType, authToken));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while running script.");
         }
+        return Task.CompletedTask;
     }
 
     public async Task SendChatMessage(string senderName, string message, string orgName, string orgId, bool disconnected, string senderConnectionId)
@@ -656,19 +659,25 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
         _logger.LogInformation("Reconnected to server.");
         _isServerVerified = false;
 
-        // Nouvelle connexion côté serveur : s'enregistrer d'abord, la vérification de mise à jour peut être longue.
-        var device = await _deviceInfoService.CreateDevice(_connectionInfo.DeviceID, $"{_connectionInfo.OrganizationID}");
-        device.ServerVerificationToken = await GetAgentProof();
-
-        if (!await _hubConnection.InvokeAsync<bool>("DeviceCameOnline", device) ||
-            !await VerifyServer())
+        try
         {
-            await Connect();
-            return;
+            // Nouvelle connexion côté serveur : s'enregistrer d'abord, la vérification de mise à jour peut être longue.
+            var device = await _deviceInfoService.CreateDevice(_connectionInfo.DeviceID, $"{_connectionInfo.OrganizationID}");
+            device.ServerVerificationToken = await GetAgentProof();
+
+            if (!await _hubConnection.InvokeAsync<bool>("DeviceCameOnline", device) ||
+                !await VerifyServer() ||
+                await CheckForServerMigration())
+            {
+                await Connect();
+                return;
+            }
         }
-
-        if (await CheckForServerMigration())
+        catch (Exception ex)
         {
+            // Le serveur a coupé la connexion pendant l'enregistrement (Context.Abort) : SignalR ne reconnecte
+            // plus après ça, l'agent resterait hors ligne jusqu'au redémarrage du service.
+            _logger.LogError(ex, "Error while registering after reconnection.  Starting over.");
             await Connect();
             return;
         }
@@ -861,10 +870,12 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
 
         if (string.IsNullOrWhiteSpace(_connectionInfo.ServerVerificationToken))
         {
-            _isServerVerified = true;
-            _connectionInfo.ServerVerificationToken = Guid.NewGuid().ToString();
-            await _hubConnection.SendAsync("SetServerVerificationToken", _connectionInfo.ServerVerificationToken).ConfigureAwait(false);
+            // Gardé seulement une fois enregistré par le serveur : un jeton qu'il n'a pas bloque le poste pour de bon.
+            var newToken = Guid.NewGuid().ToString();
+            await _hubConnection.InvokeAsync("SetServerVerificationToken", newToken).ConfigureAwait(false);
+            _connectionInfo.ServerVerificationToken = newToken;
             _configService.SaveConnectionInfo(_connectionInfo);
+            _isServerVerified = true;
         }
         else
         {
@@ -876,7 +887,7 @@ public class AgentHubConnection : IAgentHubConnection, IDisposable
             {
                 _logger.LogWarning(
                     "Le serveur ne connaît pas le jeton de ce poste : connexion refusée. " +
-                    "Faux serveur, ou appareil supprimé côté serveur (désinstaller puis réinstaller l'agent, ou effacer ServerVerificationToken dans ConnectionInfo.json et redémarrer le service).");
+                    "Faux serveur, ou appareil supprimé côté serveur (page Déploiement du serveur, « Postes refusés » ; ou ici, effacer ServerVerificationToken dans ConnectionInfo.json et redémarrer le service).");
                 return false;
             }
         }

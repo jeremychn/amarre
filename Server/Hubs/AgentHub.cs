@@ -21,6 +21,7 @@ public class AgentHub : Hub<IAgentHubClient>
     private readonly IExpiringTokenService _expiringTokenService;
     private readonly ILogger<AgentHub> _logger;
     private readonly IMessenger _messenger;
+    private readonly IRefusedAgentStore _refusedAgents;
     private readonly IRemoteControlSessionCache _remoteControlSessions;
     private readonly IAgentHubSessionCache _serviceSessionCache;
     private readonly IHubContext<ViewerHub> _viewerHubContext;
@@ -33,6 +34,7 @@ public class AgentHub : Hub<IAgentHubClient>
         IExpiringTokenService expiringTokenService,
         IRemoteControlSessionCache remoteControlSessionCache,
         IMessenger messenger,
+        IRefusedAgentStore refusedAgents,
         ILogger<AgentHub> logger)
     {
         _dataService = dataService;
@@ -42,6 +44,7 @@ public class AgentHub : Hub<IAgentHubClient>
         _expiringTokenService = expiringTokenService;
         _remoteControlSessions = remoteControlSessionCache;
         _messenger = messenger;
+        _refusedAgents = refusedAgents;
         _logger = logger;
     }
 
@@ -176,13 +179,29 @@ public class AgentHub : Hub<IAgentHubClient>
                 return false;
             }
 
+            // L'agent n'envoie une preuve que s'il a un jeton.
+            var agentHasToken = !string.IsNullOrEmpty(device.ServerVerificationToken);
+
             if (!await CheckAgentToken(device))
             {
+                await RefuseOrRecover(device, AgentRefusal.WrongToken);
+                return false;
+            }
+
+            var storedDevice = await _dataService.GetDevice(device.ID);
+            var tokenIsUnknown = agentHasToken &&
+                (!storedDevice.IsSuccess || string.IsNullOrEmpty(storedDevice.Value.ServerVerificationToken));
+
+            // Fiche supprimée : l'agent refusera ce serveur, qu'il ait ou non le secret d'enrôlement.
+            if (tokenIsUnknown && _refusedAgents.IsAuthorized(device.ID, device.OrganizationID))
+            {
+                await RefuseOrRecover(device, AgentRefusal.UnknownToken);
                 return false;
             }
 
             if (!await CheckEnrollmentSecret(device))
             {
+                _refusedAgents.Record(device, tokenIsUnknown ? AgentRefusal.UnknownToken : AgentRefusal.EnrollmentSecret);
                 return false;
             }
 
@@ -211,6 +230,15 @@ public class AgentHub : Hub<IAgentHubClient>
 
             Device = result.Value;
             Device.HardwareId = device.HardwareId;
+
+            if (tokenIsUnknown)
+            {
+                _refusedAgents.Record(device, AgentRefusal.UnknownToken);
+            }
+            else
+            {
+                _refusedAgents.Remove(device.ID);
+            }
 
             // Appareil supprimé puis recréé alors que l'agent garde son jeton : le serveur ne peut plus le reprendre
             // (l'agent n'envoie qu'une preuve), l'agent refusera ce serveur. Voir ProveServer.
@@ -242,6 +270,24 @@ public class AgentHub : Hub<IAgentHubClient>
         return false;
     }
 
+    // Agent dont le jeton et celui du serveur ne correspondent plus. Rien ne permet de les réaccorder sans
+    // croire l'agent sur parole : avec l'accord d'un administrateur, il se réenregistre comme un poste neuf
+    // (nouvel ID, nouveau jeton). Il n'hérite de rien de l'ancienne fiche.
+    private async Task RefuseOrRecover(DeviceClientDto device, AgentRefusal reason)
+    {
+        if (!_refusedAgents.IsAuthorized(device.ID, device.OrganizationID))
+        {
+            _refusedAgents.Record(device, reason);
+            return;
+        }
+
+        _logger.LogWarning(
+            "Poste {DeviceId} ({DeviceName}, {PublicIp}) : réenregistrement autorisé, il va revenir sous un nouvel ID.",
+            device.ID, device.DeviceName, device.PublicIP);
+        _refusedAgents.MoveAuthorizationToHardware(device);
+        await Clients.Caller.DeviceIdConflict();
+    }
+
     // Poste inconnu (ou sans jeton en base) : exige le secret d'enrôlement de l'organisation, quand le serveur
     // l'impose. Connaître le seul ID d'organisation ne suffit alors plus à enrôler un poste (ferme M3).
     // Un poste déjà enrôlé (jeton en base, prouvé par CheckAgentToken) n'est pas concerné : il n'a pas le secret.
@@ -260,7 +306,8 @@ public class AgentHub : Hub<IAgentHubClient>
             return true;
         }
 
-        if (await _dataService.ValidateEnrollmentSecret(device.OrganizationID, device.EnrollmentSecret))
+        if (await _dataService.ValidateEnrollmentSecret(device.OrganizationID, device.EnrollmentSecret) ||
+            _refusedAgents.TryUseAuthorization(device))
         {
             return true;
         }
@@ -334,11 +381,9 @@ public class AgentHub : Hub<IAgentHubClient>
         _logger.LogWarning(
             "Jeton d'agent absent ou faux pour {DeviceId} ({DeviceName}, {PublicIp}, agent {AgentVersion}) : connexion refusée. " +
             (string.IsNullOrEmpty(device.ServerVerificationToken)
-                ? "Agent sans jeton (réinstallé, ou antérieur à la 1.19), à réinstaller : supprimer l'appareil dans l'interface, " +
-                  "puis installer un agent à jour sur le poste."
-                : "Agent avec un autre jeton, ou antérieur à la 1.19 (jeton en clair, plus admis) : ne pas seulement supprimer " +
-                  "l'appareil (le poste resterait bloqué) ; sur le poste, effacer ServerVerificationToken dans ConnectionInfo.json " +
-                  "ou réinstaller un agent à jour, redémarrer le service, puis supprimer l'appareil."),
+                ? "Agent sans jeton (réinstallé, ou antérieur à la 1.19). "
+                : "Agent avec un autre jeton, ou antérieur à la 1.19 (jeton en clair, plus admis). ") +
+            "À distance : page Déploiement, « Postes refusés », « Réenregistrer ». Ne pas supprimer l'appareil avant.",
             device.ID, device.DeviceName, device.PublicIP, device.AgentVersion);
         return false;
     }
@@ -365,7 +410,8 @@ public class AgentHub : Hub<IAgentHubClient>
         {
             _logger.LogWarning(
                 "Poste {DeviceId} ({DeviceName}) inconnu du serveur mais déjà enrôlé : il refusera ce serveur. " +
-                "Désinstaller puis réinstaller l'agent, ou effacer ServerVerificationToken dans son ConnectionInfo.json et redémarrer le service.",
+                "À distance : page Déploiement, « Postes refusés », « Réenregistrer ». Sur le poste : effacer ServerVerificationToken " +
+                "dans ConnectionInfo.json et redémarrer le service.",
                 device.ID, device.DeviceName);
             return string.Empty;
         }
@@ -597,8 +643,9 @@ public class AgentHub : Hub<IAgentHubClient>
         {
             return;
         }
-        Device.ServerVerificationToken = verificationToken;
+        // En base d'abord : si l'écriture échoue, l'agent le voit et recommence.
         _dataService.SetServerVerificationToken(Device.ID, verificationToken);
+        Device.ServerVerificationToken = verificationToken;
     }
 
     public Task TransferCompleted(string transferId, string requesterId)

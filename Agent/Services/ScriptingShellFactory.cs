@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Remotely.Shared;
 using Remotely.Shared.Enums;
 using System;
 using System.Threading.Tasks;
@@ -72,7 +73,8 @@ internal class ScriptingShellFactory : IScriptingShellFactory
     {
         var options = new MemoryCacheEntryOptions()
         {
-            SlidingExpiration = TimeSpan.FromMinutes(10),
+            // Plus long que le script le plus long : l'éviction ferme le shell, même occupé.
+            SlidingExpiration = TimeSpan.FromMinutes(AppConstants.ScriptRunExpirationMinutes + 10),
         };
         options.PostEvictionCallbacks.Add(new PostEvictionCallbackRegistration()
         {
