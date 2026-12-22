@@ -74,7 +74,7 @@ Deux méthodes pour obtenir l'image. Elles donnent le même conteneur, avec les 
 
 | | A. Image GitHub (recommandé) | B. Build à la main |
 |---|---|---|
-| Image | `ghcr.io/jeremychn/amarre:X.Y`, compilée par GitHub Actions à chaque tag `vX.Y` | `amarre:X.Y`, compilée sur le serveur |
+| Image | `ghcr.io/jeremychn/amarre:X.Y`, compilée par GitHub Actions, publiée après essai ([§7.1](#71-méthode-a--image-depuis-github-recommandé)) | `amarre:X.Y`, compilée sur le serveur |
 | Il faut | Docker | Docker + le dépôt cloné (le SDK .NET tourne dans un conteneur) |
 | Quand | Cas normal | Commit pas encore tagué, test, GitHub Actions indisponible |
 
@@ -82,7 +82,7 @@ Faire **3.1 ou 3.2**, puis 3.3 à 3.5 dans les deux cas.
 
 ### 3.1 Méthode A : image depuis GitHub (ghcr.io)
 
-1. **Récupérer l'image** : la version à prendre est le dernier tag `vX.Y` de la page **Releases** du dépôt (l'image porte le numéro sans le `v`, par exemple `1.17`).
+1. **Récupérer l'image** : la version à prendre est le dernier tag `vX.Y` de la page **Releases** du dépôt (l'image porte le numéro sans le `v`, par exemple `1.29`).
    ```bash
    docker pull ghcr.io/jeremychn/amarre:X.Y
    ```
@@ -172,16 +172,16 @@ On peut aussi créer le conteneur depuis Portainer avec les mêmes volumes et va
 
 Publier `http://<serveur>:5000` en HTTPS. Le proxy doit transmettre `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-For` et les **WebSockets** (SignalR).
 
-Le serveur n'accepte ces en-têtes que depuis loopback et la passerelle Docker (`DockerGatewayIp`). Si le proxy est sur une autre machine, ajouter son IP dans `KnownProxies` (page Server Config). En dernier recours : `Force Client HTTPS`.
+Le serveur n'accepte ces en-têtes que depuis loopback et la passerelle Docker (`DockerGatewayIp`). Si le proxy est sur une autre machine, ajouter son IP dans `KnownProxies` (page **Config. serveur**). En dernier recours : `Force Client HTTPS`.
 
 > Avec `DockerGatewayIp`, le port 5000 ne doit être joignable que par le proxy : une requête directe peut arriver par la passerelle Docker et annoncer l'adresse de son choix. Proxy sur la même machine : écrire `127.0.0.1:5000:5000` dans `ports`. Proxy ailleurs : filtrer le port 5000 au pare-feu.
 
 ## 4. Premier démarrage
 
-1. Ouvrir le site en HTTPS et cliquer sur **Register**.
+1. Ouvrir le site en HTTPS et cliquer sur **S'inscrire**.
 2. Ce premier compte est administrateur du serveur et de l'organisation.
 3. L'inscription se ferme ensuite automatiquement (`MaxOrganizationCount` = 1).
-4. Dans **Server Config**, régler au minimum `Require2FA`, `DataRetentionInDays`, `RemoteControlNotifyUser`, et le SMTP si besoin (voir [§12](#12-référence--configuration)).
+4. Dans **Config. serveur**, régler au minimum `Require2FA`, `DataRetentionInDays`, `RemoteControlNotifyUser`, et le SMTP si besoin (voir [§12](#12-référence--configuration)).
 
 ## 5. Publier et déployer les agents
 
@@ -191,7 +191,7 @@ Les agents ne sont **ni dans le dépôt ni dans l'image** (exclus par `.gitignor
 
 Les agents sont compilés avec la version de test ([§7.1](#71-méthode-a--image-depuis-github-recommandé)), **seulement si leur code a changé** depuis la dernière version publiée (`Agent`, `Desktop.*`, `Shared`, `Directory.Build.props`, scripts d'installation). Sinon la release sort « (agents inchangés) », sans fichier.
 
-Version des agents = celle de la release qui les recompile (`X.Y`, comme le serveur) : un serveur 1.17 peut servir des agents 1.15 si leur code n'a pas changé depuis. La release contient un seul fichier, **`Content.zip`**, à l'image du dossier `content` :
+Version des agents = celle de la release qui les recompile (`X.Y`, comme le serveur) : un serveur plus récent peut servir des agents d'une version précédente si leur code n'a pas changé depuis. La release contient un seul fichier, **`Content.zip`**, à l'image du dossier `content` :
 
 | Fichier | Rôle |
 |---|---|
@@ -235,7 +235,7 @@ curl -fsSL https://raw.githubusercontent.com/jeremychn/amarre/main/Utilities/maj
 cd ~/amarre && git pull
 ./Utilities/maj-agents.sh                  # tout, dernière release
 GARDER_WIN64=1 ./Utilities/maj-agents.sh   # tout sauf les agents Windows x64
-./Utilities/maj-agents.sh v1.17            # une release précise
+./Utilities/maj-agents.sh v1.29            # une release précise
 DEST=/autre/content ./Utilities/maj-agents.sh   # autre dossier
 ```
 
@@ -369,7 +369,7 @@ Par défaut, un poste inconnu s'enrôle avec le seul identifiant d'organisation.
    - Windows : `powershell -ExecutionPolicy Bypass -File <chemin>\Install-Remotely.ps1 -EnrollmentSecret <secret>`
    - Linux/macOS : `sudo EnrollmentSecret=<secret> /tmp/Install-Remotely.sh`
    - Le secret **n'est jamais** dans le script téléchargé anonymement ; il n'est passé qu'à l'exécution. Il ne sert qu'à la première connexion d'un poste inconnu.
-3. Une fois **tous** les déploiements recoupés pour porter le secret : **Configuration du serveur** → cocher **« Exiger le secret d'enrôlement pour les nouveaux postes »**. Les postes déjà enrôlés ne sont pas touchés. Tant que la case n'est pas cochée, le secret est accepté mais pas exigé (déploiement sans coupure).
+3. Une fois **tous** les déploiements recoupés pour porter le secret : **Config. serveur** → cocher **« Exiger le secret d'enrôlement pour les nouveaux postes »**. Les postes déjà enrôlés ne sont pas touchés. Tant que la case n'est pas cochée, le secret est accepté mais pas exigé (déploiement sans coupure).
 
 Changer le secret (bouton **Changer**) oblige à recouper les déploiements : les postes déjà enrôlés continuent de fonctionner, mais un nouveau poste devra porter le nouveau secret.
 - **Assistance ponctuelle** : envoyer le client portable, téléchargé depuis la page Déploiement (`Assistance.exe` sous Windows, `Assistance` sous Linux) ; l'utilisateur le lance et communique le code de session. Au téléchargement, le serveur inscrit son adresse et l'organisation **à la fin du fichier** : on peut le renommer librement. Sur un exe signé, ces données vont dans la table de signature, qui est exclue de l'empreinte signée : la signature reste valide (sauf sur un poste qui active `EnableCertPaddingCheck`, désactivé par défaut). Les clients téléchargés avant la 1.28 (`Remotely_Desktop[…].exe`) lisent toujours l'adresse dans leur nom.
@@ -417,7 +417,7 @@ Ces blocages n'apparaissent pas dans l'historique de protection de Defender : le
 
 Mêmes deux méthodes qu'à l'installation ([§3](#3-installer-le-serveur-première-fois)).
 
-> **Migration vers le conteneur non-root (une seule fois).** Depuis cette version, l'application tourne en utilisateur **non-root** (UID 1654). Un volume de données existant appartient à root : le conteneur ne pourra pas y écrire (« attempt to write a readonly database ») tant qu'on ne l'a pas donné à l'application. Avant de relancer :
+> **Migration vers le conteneur non-root (une seule fois, en venant d'une version antérieure à la 1.27).** Depuis la 1.27, l'application tourne en utilisateur **non-root** (UID 1654). Un volume de données existant appartient à root : le conteneur ne pourra pas y écrire (« attempt to write a readonly database ») tant qu'on ne l'a pas donné à l'application. Avant de relancer :
 >
 > 1. `docker compose down` (ou arrêter le conteneur).
 > 2. Conserver les clés de session existantes (sinon tout le monde est déconnecté une fois) : `sudo mkdir -p /srv/remotely/DataProtection-Keys && sudo cp -a /srv/remotely/keys/. /srv/remotely/DataProtection-Keys/ 2>/dev/null || true` (si un volume `keys` existait).
@@ -444,12 +444,12 @@ Mêmes deux méthodes qu'à l'installation ([§3](#3-installer-le-serveur-premi�
 **Déployer** sur le serveur (image publique : aucune connexion au registre) :
 
 ```bash
-docker pull ghcr.io/jeremychn/amarre:1.18
+docker pull ghcr.io/jeremychn/amarre:X.Y
 ```
 
 Puis basculer le conteneur :
 
-- **Portainer** : Containers → `remotely` → **Duplicate/Edit** → registre **ghcr.io**, image `jeremychn/amarre:1.18` → **Deploy the container** → remplacer.
+- **Portainer** : Containers → `remotely` → **Duplicate/Edit** → registre **ghcr.io**, image `jeremychn/amarre:X.Y` → **Deploy the container** → remplacer.
 - **Compose** : changer le tag dans `docker-compose.yml`, puis `docker compose up -d`.
 
 Si la release contient `Content.zip`, déployer aussi les agents avec `maj-agents.sh` ([§5.2](#52-déployer-sur-le-serveur)), ou en les signant d'abord sur une instance aux agents signés ([§5.4](#54-instance-aux-agents-signés)).
@@ -497,7 +497,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 ## 9. Retour arrière
 
 - **Serveur** : rebasculer le conteneur sur l'image précédente (Duplicate/Edit ou tag dans le compose). Données, clés et agents sont sur l'hôte : rien d'autre à faire. Avec la méthode A, toutes les versions restent sur ghcr.io : `docker pull ghcr.io/jeremychn/amarre:<ancienne version>` si elle n'est plus sur le serveur.
-- **Base de données** : les migrations ne sont pas annulées par une image plus ancienne. Après la migration du groupe par défaut, une image précédente ignore la colonne `IsDefault` : « Tous » reste un groupe ordinaire avec ses postes et ses membres (il redevient supprimable).
+- **Base de données** : les migrations ne sont pas annulées par une image plus ancienne. Après la migration du groupe par défaut, une image précédente ignore la colonne `IsDefault` : « Tous » reste un groupe ordinaire avec ses postes et ses membres (il redevient supprimable). De même, une image antérieure à la 1.29 ignore le niveau **Assistance** : ces techniciens retrouvent tous les droits tant qu'elle tourne. Sauvegarder `Remotely.db`, conteneur arrêté, avant une version qui annonce des migrations dans [HISTORIQUE.md](../HISTORIQUE.md).
 - **Agents** : remettre la sauvegarde `content.bak-<date>` créée par `maj-agents.sh` (ou `./Utilities/maj-agents.sh <ancien tag>`) ; les postes se réinstallent avec, sauf les agents 1.28 et plus, qui refusent une version plus ancienne que la leur ([§5.5](#55-signature-des-mises-à-jour)). Pour eux, corriger et publier une version plus récente, ou poser `AutoriserMajNonSignee` sur les postes concernés.
 
 ## 10. Modifier le code
@@ -522,7 +522,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | `@`, `#`, `{` ou pavé numérique sans effet ou faux sur le poste distant | Serveur antérieur à v1.6, ou ancien JS en cache (Ctrl+F5) |
 | Poste qui ne revient plus, journal serveur « Jeton d'agent absent ou faux » | Le jeton du poste et celui du serveur diffèrent (agent réinstallé, base restaurée, agent antérieur à la 1.19). **À distance** : page Déploiement, **Postes refusés**, bouton **Réenregistrer** (voir [ci-dessous](#récupérer-un-poste-refusé-sans-y-aller)). Ne pas supprimer l'appareil avant |
 | Poste qui ne revient plus, journal de l'agent « Le serveur ne connaît pas le jeton de ce poste » (journal serveur « inconnu du serveur mais déjà enrôlé », ou « secret d'enrôlement absent ou faux » si le secret est exigé) | Sa fiche a été supprimée alors que l'agent tournait encore. **À distance** : page Déploiement, **Postes refusés**, bouton **Réenregistrer** (voir [ci-dessous](#récupérer-un-poste-refusé-sans-y-aller)). Sans suppression récente : le poste parle peut-être à un autre serveur que le vôtre |
-| Tout le monde déconnecté après redémarrage | Volume `keys` absent |
+| Tout le monde déconnecté après redémarrage | Dossier `DataProtection-Keys` absent du volume de données, ou non accessible à l'UID 1654 ([§3.3](#33-préparer-les-dossiers-de-données)) |
 | Prise en main sans surveillance coupée par un redémarrage du serveur, journal serveur « unattended session unknown to the server » | Normal : le serveur n'accepte qu'une session qu'il a créée (clé d'accès rangée à la création), et il les oublie en redémarrant. Relancer la prise en main depuis la console (ou `GET api/RemoteControl`) |
 | Mauvaise URL ou http dans les installeurs | En-têtes `X-Forwarded-*`, `KnownProxies`, `DockerGatewayIp`, ou `Force Client HTTPS` |
 | Ctrl+V ne fait rien | Site pas en HTTPS, ou ancien JS en cache (Ctrl+F5) |
@@ -536,7 +536,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | Viewer : « Trop d'essais : réessayez dans quelques minutes » | 10 ID de session ou clés faux en un quart d'heure pour ce compte (depuis v1.26) : attendre |
 | Mot de passe oublié : plus d'e-mail après quelques demandes | Au plus 3 e-mails de réinitialisation par compte et par quart d'heure (depuis v1.26) |
 | Chat qui ne s'ouvre pas, journal du client « A pipe name must be specified » | Agent et client de bureau de versions différentes (copie à la main d'un seul des deux) : réinstaller l'agent, ils sont livrés ensemble |
-| Prise en main sans surveillance : « Envoi de fichiers indisponible » dans la fenêtre de transfert | Voulu depuis v1.26 : le client tourne en SYSTEM, il n'ouvre plus de sélecteur de fichiers à l'utilisateur. Amarre n'a pas d'explorateur de fichiers distant : le technicien récupère les fichiers par le terminal ou un script, ou passe par une prise en main assistée (client lancé par l'utilisateur, envoi possible) |
+| Prise en main sans surveillance : « Envoi de fichiers indisponible » dans la fenêtre de transfert | Voulu depuis v1.26 : le client tourne en SYSTEM, il n'ouvre plus de sélecteur de fichiers à l'utilisateur. Le technicien récupère les fichiers par l'onglet **Fichiers** de la page du poste (agents 1.27 et plus), ou passe par une prise en main assistée (client lancé par l'utilisateur, envoi possible) |
 | Fichiers `Server/wwwroot/lib/*.js` modifiés après un build | Régénérés par libman au build : `git checkout -- Server/wwwroot/lib` |
 
 ### Récupérer un poste refusé sans y aller
@@ -567,11 +567,11 @@ Start-Service Remotely_Service
 - Postes Windows : `%ProgramData%\Remotely\Logs\Remotely_Agent` et `Remotely_Desktop`
 - Serveur : `$DATA/logs` et `docker logs remotely`
 - Audit : `$DATA/audit`, un CSV par mois, conservé un an. Prises en main, commandes (sans leur texte), scripts, fichiers, suppressions et réenregistrements : qui, quand, sur quel poste. Page **Journaux serveur**, **Télécharger le journal d'audit** (administrateurs du serveur) ; **Supprimer les journaux** n'y touche pas
-- Tracer toutes les requêtes HTTP (proxy, SignalR) : `UseHttpLogging` dans Server Config, puis redémarrer le conteneur.
+- Tracer toutes les requêtes HTTP (proxy, SignalR) : `UseHttpLogging` dans **Config. serveur**, puis redémarrer le conteneur.
 
 ## 12. Référence : configuration
 
-Base de données, chaînes de connexion et port : variables d'environnement du conteneur. Le reste se règle dans **Server Config** :
+Base de données, chaînes de connexion et port : variables d'environnement du conteneur. Le reste se règle dans **Config. serveur** :
 
 | Paramètre | Effet |
 |---|---|
@@ -587,7 +587,7 @@ Base de données, chaînes de connexion et port : variables d'environnement du c
 | `ForceClientHttps` | Force https dans les installeurs et clients |
 | `MaxOrganizationCount` | 1 par défaut ; -1 pour plusieurs organisations |
 | `UseHttpLogging` | Journalise toutes les requêtes HTTP |
-| `Smtp*` | Envoi des e-mails (inscription, mot de passe) |
+| `Smtp*` | Envoi des e-mails (inscription, mot de passe, alertes d'état) |
 | `PublicUrl` | Adresse publique du serveur (ex. `https://amarre.example`), base des liens des e-mails et adresse inscrite dans le client portable téléchargé depuis **/deploy**. À renseigner. Vide : l'adresse du serveur (`ServerUrl`) si elle est renseignée, sinon l'en-tête `Host` de la requête, qu'un client peut choisir. Sert aussi aux invitations (depuis v1.26). Sans effet sur les agents |
 
 **API** : documentation Swagger (`/swagger`) servie seulement en développement (`ASPNETCORE_ENVIRONMENT=Development`), jamais en production. Authentification par en-tête `X-Api-Key: <ID>:<secret>` (jeton créé dans Compte → Accès API).

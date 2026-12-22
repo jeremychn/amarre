@@ -1,6 +1,6 @@
 # Reconstruire l'image serveur (fork FR)
 
-Méthode de secours : normalement l'image est publiée par GitHub (voir le guide §7.1). Les agents ne sont pas dans l'image (README §5).
+Méthode de secours : normalement l'image est publiée par GitHub (voir le [guide §7.1](docs/GUIDE.md#71-méthode-a--image-depuis-github-recommandé)). Les agents ne sont pas dans l'image ([guide §5](docs/GUIDE.md#5-publier-et-déployer-les-agents)).
 
 Le `Server/Dockerfile` copie `Server/bin/publish` : on publie d'abord avec le SDK .NET 10, puis on construit l'image.
 Adapter `~/amarre` (clone du dépôt) et `/chemin/compose` (dossier du docker-compose) au serveur.

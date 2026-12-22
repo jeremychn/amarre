@@ -47,11 +47,13 @@ Amarre reprend Remotely là où il s'est arrêté (code de décembre 2024) : pas
 |---|---|
 | **Plateforme** | .NET 10 LTS, toutes les dépendances à jour |
 | **Prise en main** | Copier-coller dans les deux sens (Ctrl+C / Ctrl+V), claviers AZERTY (AltGr, pavé numérique), mode de qualité Auto / Performance / Qualité, schéma et miniatures en multi-écran |
-| **Gestion des postes** | Bouton « Mettre à jour l'agent », version de l'agent affichée, témoin d'agent obsolète, compteurs cliquables (en ligne, agent obsolète, hors ligne, disque plein), actions groupées sur les postes cochés (réveiller, mettre à jour l'agent, changer de groupe, désinstaller, supprimer), sauvegarde et restauration JSON des appareils et des groupes |
-| **Scripts** | Recherche de scripts et de postes dans les onglets |
+| **Gestion des postes** | Bouton « Mettre à jour l'agent », version de l'agent affichée, témoin d'agent obsolète, compteurs cliquables (en ligne, agent obsolète, hors ligne, disque plein), actions groupées sur les postes cochés (réveiller, mettre à jour l'agent, changer de groupe, désinstaller, supprimer), sauvegarde et restauration JSON des appareils et des groupes, inventaire léger (fabricant, modèle, numéro de série, processeur) avec export CSV, explorateur de fichiers du poste |
+| **Alertes** | Poste ou serveur choisi qui passe hors ligne, puis qui revient : dans le panneau d'alertes et par e-mail |
+| **Droits des techniciens** | **Complet**, ou **Assistance** : prise en main, chat et réveil seulement, refus appliqué par le serveur |
+| **Scripts** | Recherche de scripts et de postes dans les onglets, bibliothèque de scripts prêts à l'emploi |
 | **Agents** | Windows x64/x86, Linux x64/ARM64 (Raspberry Pi), macOS x64/arm64, publiés automatiquement à chaque version |
 | **Sécurité** | Voir [ci-dessous](#sécurité-par-rapport-à-remotely) |
-| **Fiabilité** | Postes refusés récupérables à distance depuis la page Déploiement, Postes clonés (DeviceID en double) détectés par l'UUID matériel, fin des réinstallations d'agent en boucle, postes reconnectés qui ne sont plus marqués hors ligne à tort, base SQLite qui ne remplit plus le disque, réveil groupé (Wake-on-LAN) relayé par tous les postes en ligne du groupe, jeton du poste conservé aux mises à jour d'agent, journaux nettoyés |
+| **Fiabilité** | Postes refusés récupérables à distance depuis la page Déploiement, postes clonés (DeviceID en double) détectés par l'UUID matériel, fin des réinstallations d'agent en boucle, postes reconnectés qui ne sont plus marqués hors ligne à tort, base SQLite qui ne remplit plus le disque, réveil groupé (Wake-on-LAN) relayé par tous les postes en ligne du groupe, jeton du poste conservé aux mises à jour d'agent, journaux nettoyés |
 
 Le détail version par version est dans [HISTORIQUE.md](HISTORIQUE.md).
 
@@ -61,6 +63,8 @@ Remotely n'est plus maintenu : ses failles ne seront pas corrigées. Amarre corr
 
 - **Contrôle à distance** : l'obligation d'être connecté s'applique au canal temps réel du viewer, plus seulement à la page.
 - **Agents authentifiés** : chaque agent prouve qu'il détient le jeton de son poste, et vérifie de la même façon qu'il parle au bon serveur, sans que le jeton circule. Un poste ne peut plus se faire passer pour un autre, ni un faux serveur pour le vôtre.
+- **Mises à jour d'agent signées** : un agent (1.28 et plus) n'installe que ce qui figure dans un manifeste signé par une clé absente du serveur.
+- **Journal d'audit** : prises en main, commandes, scripts, fichiers et suppressions, avec qui, quand et sur quel poste, exportable en CSV.
 - **Installeurs** : l'identifiant d'organisation d'un lien de téléchargement est vérifié avant d'être écrit dans le script d'installation.
 - **API** : refus par défaut si une vérification d'autorisation échoue ; journaux du serveur et organisation par défaut réservés aux administrateurs du serveur ; les jetons temporaires remis aux agents ne donnent accès qu'aux données de leur organisation.
 - **Viewer** : les messages et noms de fichiers venant du poste distant sont affichés comme du texte, plus interprétés comme du HTML.
