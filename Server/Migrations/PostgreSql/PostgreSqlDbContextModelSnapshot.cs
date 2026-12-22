@@ -390,6 +390,9 @@ namespace Remotely.Server.Migrations.PostgreSql
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("AlertWhenOffline")
+                        .HasColumnType("boolean");
+
                     b.Property<double>("CpuUtilization")
                         .HasColumnType("double precision");
 
@@ -430,6 +433,9 @@ namespace Remotely.Server.Migrations.PostgreSql
 
                     b.Property<string>("OSDescription")
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("OfflineAlertedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("OrganizationID")
                         .IsRequired()
@@ -546,6 +552,9 @@ namespace Remotely.Server.Migrations.PostgreSql
                 {
                     b.Property<string>("ID")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("text");
+
+                    b.Property<string>("AlertEmail")
                         .HasColumnType("text");
 
                     b.Property<string>("BrandingInfoId")

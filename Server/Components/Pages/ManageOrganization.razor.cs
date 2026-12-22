@@ -55,6 +55,25 @@ public partial class ManageOrganization : AuthComponentBase
         _isLoading = false;
     }
 
+    private async Task AlertEmailChanged(ChangeEventArgs args)
+    {
+        if (_organization is null || !await IsStillAdmin())
+        {
+            return;
+        }
+
+        var email = $"{args.Value}";
+        var result = await DataService.UpdateAlertEmail(_organization.ID, email);
+        if (!result.IsSuccess)
+        {
+            ToastService.ShowToast(result.Reason, classString: "bg-warning");
+            return;
+        }
+
+        _organization.AlertEmail = email;
+        ToastService.ShowToast("Adresse des alertes enregistrée.");
+    }
+
     private async Task CreateNewDeviceGroup()
     {
         EnsureUserSet();

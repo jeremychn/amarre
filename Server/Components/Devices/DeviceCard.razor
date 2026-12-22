@@ -286,6 +286,13 @@
                             <ValidationMessage For="() => Device.Notes" />
                         </div>
 
+                        <div class="mt-2">
+                            <label>
+                                <InputCheckbox @bind-Value="Device.AlertWhenOffline" />
+                                Alerter si hors ligne plus de 15 minutes
+                            </label>
+                        </div>
+
                         <div>
                             <ValidationSummary />
                         </div>

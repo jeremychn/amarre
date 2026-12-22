@@ -5,6 +5,9 @@ namespace Remotely.Shared.Entities;
 
 public class Organization
 {
+    // Reçoit les alertes d'état des postes (hors ligne, de retour). Vide : panneau d'alertes seulement.
+    public string? AlertEmail { get; set; }
+
     public ICollection<Alert> Alerts { get; set; } = [];
 
     public ICollection<ApiToken> ApiTokens { get; set; } = [];

@@ -15,6 +15,9 @@ public class Device
 
     public ICollection<Alert>? Alerts { get; set; }
 
+    [Display(Name = "Alerter si hors ligne")]
+    public bool AlertWhenOffline { get; set; }
+
     [StringLength(100)]
     [Sortable]
     [Display(Name = "Alias")]
@@ -61,6 +64,10 @@ public class Device
 
     [StringLength(5000)]
     public string? Notes { get; set; }
+
+    /// <summary>Alerte « hors ligne » déjà envoyée pour l'absence en cours ; vide sinon.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? OfflineAlertedAt { get; set; }
 
     [JsonIgnore]
     public Organization? Organization { get; set; }

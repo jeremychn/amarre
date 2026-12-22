@@ -40,6 +40,7 @@ public class BackupService : IBackupService
                 Alias = d.Alias,
                 Tags = d.Tags,
                 Notes = d.Notes,
+                AlertWhenOffline = d.AlertWhenOffline,
                 DeviceGroupID = d.DeviceGroupID,
                 Platform = d.Platform,
                 OSDescription = d.OSDescription,
@@ -87,7 +88,7 @@ public class BackupService : IBackupService
                 ? dto.DeviceGroupID
                 : device.DeviceGroupID;
 
-            await _dataService.UpdateDevice(device.ID, dto.Tags, dto.Alias, groupId, dto.Notes);
+            await _dataService.UpdateDevice(device.ID, dto.Tags, dto.Alias, groupId, dto.Notes, dto.AlertWhenOffline);
             restored++;
         }
 

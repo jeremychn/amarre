@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using MimeKit;
 using Remotely.Server.Data;
 using Remotely.Server.Extensions;
 using Remotely.Server.Models;
@@ -221,7 +222,9 @@ public interface IDataService
 
     Task<Result<Device>> UpdateDevice(DeviceSetupOptions deviceOptions, string organizationId);
 
-    Task UpdateDevice(string deviceId, string? tag, string? alias, string? deviceGroupId, string? notes);
+    Task UpdateDevice(string deviceId, string? tag, string? alias, string? deviceGroupId, string? notes, bool? alertWhenOffline = null);
+
+    Task<Result> UpdateAlertEmail(string orgId, string? email);
 
     Task<Result> UpdateOrganizationName(string orgId, string newName);
 
@@ -772,6 +775,11 @@ public class DataService : IDataService
                                 .Where(x => x.Timestamp < expirationDate);
 
         dbContext.RemoveRange(sharedFiles);
+
+        var alerts = dbContext.Alerts
+                                .Where(x => x.CreatedOn < expirationDate);
+
+        dbContext.RemoveRange(alerts);
 
         await dbContext.SaveChangesAsync();
     }
@@ -2273,7 +2281,7 @@ public class DataService : IDataService
         await dbContext.SaveChangesAsync();
     }
 
-    public async Task UpdateDevice(string deviceId, string? tag, string? alias, string? deviceGroupId, string? notes)
+    public async Task UpdateDevice(string deviceId, string? tag, string? alias, string? deviceGroupId, string? notes, bool? alertWhenOffline = null)
     {
         using var dbContext = _appDbFactory.GetContext();
 
@@ -2300,6 +2308,7 @@ public class DataService : IDataService
         device.Tags = tag;
         device.Alias = alias;
         device.Notes = notes;
+        device.AlertWhenOffline = alertWhenOffline ?? device.AlertWhenOffline;
         await dbContext.SaveChangesAsync();
     }
 
@@ -2321,6 +2330,28 @@ public class DataService : IDataService
         device.Alias = deviceOptions.DeviceAlias;
         await dbContext.SaveChangesAsync();
         return Result.Ok(device);
+    }
+
+    public async Task<Result> UpdateAlertEmail(string orgId, string? email)
+    {
+        email = email?.Trim();
+        if (!string.IsNullOrEmpty(email) && !MailboxAddress.TryParse(email, out _))
+        {
+            return Result.Fail("Adresse e-mail invalide.");
+        }
+
+        using var dbContext = _appDbFactory.GetContext();
+
+        var org = await dbContext.Organizations.FirstOrDefaultAsync(x => x.ID == orgId);
+
+        if (org is null)
+        {
+            return Result.Fail("Organisation introuvable.");
+        }
+
+        org.AlertEmail = string.IsNullOrEmpty(email) ? null : email;
+        await dbContext.SaveChangesAsync();
+        return Result.Ok();
     }
 
     public async Task<Result> UpdateOrganizationName(string orgId, string newName)

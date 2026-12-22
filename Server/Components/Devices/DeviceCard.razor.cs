@@ -220,7 +220,8 @@ public partial class DeviceCard : AuthComponentBase
               Device.Tags,
               Device.Alias,
               Device.DeviceGroupID,
-              Device.Notes);
+              Device.Notes,
+              Device.AlertWhenOffline);
 
         ToastService.ShowToast("Paramètres de l'appareil enregistrés.");
 

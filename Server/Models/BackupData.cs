@@ -16,6 +16,8 @@ public class DeviceBackupDto
     public string? Alias { get; set; }
     public string? Tags { get; set; }
     public string? Notes { get; set; }
+    // Absent des sauvegardes d'avant la 1.29 : le réglage du poste est alors gardé.
+    public bool? AlertWhenOffline { get; set; }
     public string? DeviceGroupID { get; set; }
     public string? Platform { get; set; }
     public string? OSDescription { get; set; }

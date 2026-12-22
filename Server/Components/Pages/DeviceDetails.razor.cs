@@ -194,7 +194,8 @@ public partial class DeviceDetails : AuthComponentBase
             _device.Tags,
             _device.Alias,
             _device.DeviceGroupID,
-            _device.Notes);
+            _device.Notes,
+            _device.AlertWhenOffline);
 
         _alertMessage = "Détails de l'appareil enregistrés.";
         ToastService.ShowToast("Détails de l'appareil enregistrés.");

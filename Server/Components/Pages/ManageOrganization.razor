@@ -39,6 +39,19 @@ else if (User is not null)
                     * Actualiser le navigateur pour l'appliquer.
                 </div>
             </div>
+            <div class="form-group mw">
+                <label class="mb-1" for="alert-email">Adresse e-mail des alertes d'état</label>
+                <input id="alert-email"
+                       type="email"
+                       @onchange="AlertEmailChanged"
+                       value="@_organization?.AlertEmail"
+                       placeholder="Vide : panneau d'alertes seulement"
+                       class="form-control"
+                       autocomplete="off" />
+                <div class="text-muted small">
+                    Reçoit les postes cochés « Alerter si hors ligne » qui disparaissent ou reviennent.
+                </div>
+            </div>
             @if (User.IsServerAdmin)
             {
                 <div class="form-group">

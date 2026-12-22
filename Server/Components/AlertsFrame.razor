@@ -13,7 +13,7 @@
 <div id="alertsFrame" class="bg-secondary @FrameClass">
     <div class="text-end">
         <button id="clearAllAlertsButton" class="btn btn-secondary mt-2 me-2 align-top" @onclick="ClearAllAlerts">
-            Clear All
+            Tout effacer
         </button>
         <button id="closeAlertsFrameButton" class="btn btn-secondary btn-sm mt-2 me-2 align-top" @onclick="ToggleOpen">
             <span class="oi oi-x pointer"></span>
@@ -34,7 +34,7 @@
                     {
                         <div class="small">
                             <button class="btn btn-link" @onclick="() => ShowAlertDetails(alert)">
-                                View Details
+                                Voir le détail
                             </button>
                         </div>
                     }
@@ -44,7 +44,7 @@
                                 class="btn btn-sm btn-secondary alert-dismiss-button"
                                 type="button"
                                 @onclick="()=> { _ = ClearAlert(alert); }">
-                            Dismiss
+                            Effacer
                         </button>
                     </div>
                 </div>
@@ -65,6 +65,17 @@
 
         EnsureUserSet();
         GetAlerts();
+
+        // Page laissée ouverte : les alertes d'état arrivent sans action de l'utilisateur.
+        _registrations.Enqueue(new Timer(
+            _ => InvokeAsync(() =>
+            {
+                GetAlerts();
+                StateHasChanged();
+            }),
+            null,
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromMinutes(1)));
     }
 
     private async Task ClearAlert(Alert alert)

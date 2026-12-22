@@ -382,6 +382,9 @@ namespace Remotely.Server.Migrations.Sqlite
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AlertWhenOffline")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double>("CpuUtilization")
                         .HasColumnType("REAL");
 
@@ -422,6 +425,9 @@ namespace Remotely.Server.Migrations.Sqlite
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("OSDescription")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OfflineAlertedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("OrganizationID")
@@ -540,6 +546,9 @@ namespace Remotely.Server.Migrations.Sqlite
                 {
                     b.Property<string>("ID")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlertEmail")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("BrandingInfoId")
