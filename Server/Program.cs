@@ -386,9 +386,9 @@ app.UseAntiforgery();
 
 
 app.MapRazorPages();
-app.MapHub<DesktopHub>("/hubs/desktop");
-app.MapHub<ViewerHub>("/hubs/viewer");
-app.MapHub<AgentHub>("/hubs/service");
+app.MapHub<DesktopHub>("/hubs/desktop", HubTransport.Configure);
+app.MapHub<ViewerHub>("/hubs/viewer", HubTransport.Configure);
+app.MapHub<AgentHub>("/hubs/service", HubTransport.Configure);
 app.MapControllers();
 
 app.MapRazorComponents<App>()
