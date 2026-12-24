@@ -36,9 +36,6 @@ public static class UpdatePackageCheck
         var error = UpdateManifest.CheckPackage(manifestPath, installDir, AppVersionHelper.GetAppVersion(), files);
         if (error is not null)
         {
-            // L'ETag du zip est déjà noté : sans ça, le poste ne réessaierait qu'au prochain zip, même une fois
-            // le manifeste corrigé. Avec, il réessaie après le délai d'échec (24 h).
-            File.Delete(Path.Combine(installDir, "etag.txt"));
             throw new InvalidOperationException($"Mise à jour refusée : {error}.");
         }
 
@@ -53,4 +50,8 @@ public static class UpdatePackageCheck
 
         logger.LogInformation("Mise à jour vérifiée : manifeste signé, empreintes conformes.");
     }
+
+    // L'ETag du zip est noté avant le téléchargement : sans ça, un échec (refus, 502, 504, coupure) laisserait le poste
+    // se croire à jour jusqu'au prochain zip. Avec, il réessaie après le délai d'échec (24 h).
+    public static void ForgetEtag() => File.Delete(Path.Combine(AppContext.BaseDirectory, "etag.txt"));
 }

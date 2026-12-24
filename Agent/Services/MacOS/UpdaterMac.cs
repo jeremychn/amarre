@@ -169,12 +169,14 @@ public class UpdaterMac : IUpdater
             _logger.LogWarning("Timed out while waiting to download update.");
             _lastUpdateFailure = DateTimeOffset.Now;
             UpdateWorkDirectory.TryDelete(workDir);
+            UpdatePackageCheck.ForgetEtag();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error while installing latest version.");
             _lastUpdateFailure = DateTimeOffset.Now;
             UpdateWorkDirectory.TryDelete(workDir);
+            UpdatePackageCheck.ForgetEtag();
         }
         finally
         {

@@ -177,6 +177,15 @@ Le serveur n'accepte ces en-têtes que depuis loopback et la passerelle Docker (
 
 > Avec `DockerGatewayIp`, le port 5000 ne doit être joignable que par le proxy : une requête directe peut arriver par la passerelle Docker et annoncer l'adresse de son choix. Proxy sur la même machine : écrire `127.0.0.1:5000:5000` dans `ports`. Proxy ailleurs : filtrer le port 5000 au pare-feu.
 
+**Nginx, Nginx Proxy Manager** (onglet *Advanced* de l'hôte) : ajouter ces deux lignes avant de déposer de nouveaux agents.
+
+```nginx
+proxy_read_timeout 1h;
+proxy_max_temp_file_size 0;
+```
+
+Le serveur sert 10 mises à jour d'agent à la fois (`MaxConcurrentUpdates`), les autres postes attendent. Sans la première ligne, le proxy coupe cette attente (504 au bout de 60 ou 90 s). Sans la seconde, il copie chaque paquet (150 Mo) sur son disque pour chaque poste et les sert tous en même temps : disque et réseau saturés.
+
 ## 4. Premier démarrage
 
 1. Ouvrir le site en HTTPS et cliquer sur **S'inscrire**.
@@ -282,6 +291,8 @@ Une instance qui sert ses propres agents signés ne passe **pas** par `maj-agent
    cd <dépôt>
    dotnet run Utilities/amarre-maj.cs -- cle <chemin>\amarre-maj-instance
    ```
+
+   **Parc déjà en 1.28 ou plus** : ses agents ne connaissent pas cette nouvelle clé et refusent tout ce qu'elle signe (« signature invalide ou clé inconnue »), tant qu'ils n'ont pas `cles-maj.pub` dans leur dossier (posé par GPO, par exemple). Garder la clé qui a signé leur version actuelle.
 
    Puis, à chaque release, télécharger `Content.zip` depuis la page de la release et, dans son dossier :
 
@@ -529,6 +540,7 @@ Ordre : serveur d'abord, agents ensuite (le serveur accepte les agents plus anci
 | Ctrl+V ne fait rien | Site pas en HTTPS, ou ancien JS en cache (Ctrl+F5) |
 | Ctrl+V colle l'ancien contenu | Agent pas à jour |
 | Log agent « Clipboard is null » | Agent antérieur au correctif presse-papier : le mettre à jour |
+| Poste en ligne qui reste sur l'ancien agent, journal « Version is current » | Téléchargement raté une fois (502, 504, serveur redémarré) : l'agent 1.29 ou antérieur a déjà noté le nouveau paquet comme installé. **Config. serveur**, ↻ à côté de « Agents obsolètes », ou **Mettre à jour l'agent** sur le poste. Proxy : voir [§3.5](#35-reverse-proxy) |
 | Ctrl+C distant n'arrive pas (Firefox) | Cliquer ou appuyer sur une touche dans le viewer : le texte est écrit à la prochaine action |
 | `SQLite Error 13: database or disk is full`, disque plein par vagues alors que `du` ne trouve rien | Serveur antérieur à v1.13 : fichiers temporaires de SQLite supprimés mais encore ouverts (`ls -l /proc/$(docker inspect -f '{{.State.Pid}}' remotely)/fd \| grep deleted`). `docker restart remotely` libère l'espace ; passer en v1.13 corrige |
 | Un poste se connecte/déconnecte en boucle | Agent 1.28 ou antérieur, après un refus puis une coupure (par exemple juste après **Réenregistrer**) : il garde plusieurs connexions en parallèle. Redémarrer son service ([§8](#8-mettre-à-jour-les-agents)) ; corrigé dans l'agent 1.29. Sinon, DeviceID en double : régénérer le DeviceID du poste |
