@@ -1,5 +1,5 @@
 # Image de base épinglée (version et digest) : Dependabot (docker) monte les deux ensemble
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
 
 # Rattache l'image ghcr au dépôt (page du paquet, visibilité)
 LABEL org.opencontainers.image.source=https://github.com/jeremychn/amarre \
