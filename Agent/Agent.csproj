@@ -30,7 +30,7 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.EventLog" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
-    <PackageReference Include="Microsoft.PowerShell.SDK" Version="7.6.10" />
+    <PackageReference Include="Microsoft.PowerShell.SDK" Version="7.6.11" />
     <PackageReference Include="Microsoft.WSMan.Management" Version="7.6.11" />
     <PackageReference Include="Microsoft.WSMan.Runtime" Version="7.6.11" />
     <PackageReference Include="System.Management.Automation" Version="7.6.11" />
